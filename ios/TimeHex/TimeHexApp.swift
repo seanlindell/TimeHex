@@ -40,6 +40,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         _: UIApplication,
         didFinishLaunchingWithOptions _: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
+        NavigationBarType.install()
         FlowRefreshTask.register()
         PhoneWatchLink.shared.activate()
         return true

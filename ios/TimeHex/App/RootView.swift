@@ -40,6 +40,7 @@ struct RootView: View {
                 sessionContent
             }
         }
+        .themed()
         // A server can be updated, or rolled back, under a signed-in app.
         .task(id: VersionRead(isActive: scenePhase == .active, server: session.environment, reconnects: monitor.reconnectCount)) {
             if scenePhase == .active {
@@ -120,9 +121,9 @@ struct RootView: View {
 
     private var launchPlaceholder: some View {
         ZStack {
-            Theme.Colors.background.ignoresSafeArea()
+            Theme.Colors.shell.ignoresSafeArea()
             Text("TimeHex")
-                .font(.largeTitle.bold())
+                .font(Theme.Typography.title)
                 .foregroundStyle(Theme.Colors.primary)
         }
     }

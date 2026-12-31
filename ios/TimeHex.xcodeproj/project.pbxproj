@@ -149,6 +149,8 @@
 		A6A00001000000000000000F /* Exceptions for "TimeHexShared" folder in "TimeHexWatch" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
+				DesignSystem/UserColor.swift,
+				Fonts/Manrope.ttf,
 				Intents/FlowIntents.swift,
 				LiveActivity/FlowActivityAttributes.swift,
 				LiveActivity/FlowActivityController.swift,

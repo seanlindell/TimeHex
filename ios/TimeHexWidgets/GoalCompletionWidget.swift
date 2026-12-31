@@ -12,7 +12,7 @@ struct GoalCompletionWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "net.timehex.widget.goalCompletion", provider: TrackingTimelineProvider()) { entry in
             GoalCompletionWidgetView(entry: entry)
-                .containerBackground(Theme.Colors.background, for: .widget)
+                .containerBackground(Theme.Colors.shell, for: .widget)
         }
         .configurationDisplayName("Goal Completion")
         .description("Today's overall goal completion, and where each goal stands.")
@@ -54,7 +54,7 @@ struct GoalCompletionWidgetView: View {
             } else {
                 Text(entry.snapshot.goals.isEmpty ? "No goals today" : "\(metGoals) of \(entry.snapshot.goals.count) goals met")
                     .font(.caption2)
-                    .foregroundStyle(Theme.Colors.secondaryLabel)
+                    .foregroundStyle(Theme.Colors.muted)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
@@ -117,14 +117,14 @@ struct GoalCompletionWidgetView: View {
                 Text(percentageText)
                     .font(.system(.headline, design: .rounded).weight(.bold))
                     .monospacedDigit()
-                    .foregroundStyle(Theme.Colors.label)
+                    .foregroundStyle(Theme.Colors.highlighted)
                     .lineLimit(1)
                     .layoutPriority(2)
 
                 if !dynamicTypeSize.isAccessibilitySize {
                     Text(goals.isEmpty ? "No goals today" : "\(metGoals) of \(goals.count) met")
                         .font(.caption)
-                        .foregroundStyle(Theme.Colors.secondaryLabel)
+                        .foregroundStyle(Theme.Colors.muted)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                         .layoutPriority(1)
@@ -209,12 +209,12 @@ struct GoalCompletionWidgetView: View {
                     Text(percentageText)
                         .font(.system(.title3, design: .rounded).weight(.bold))
                         .monospacedDigit()
-                        .foregroundStyle(Theme.Colors.label)
+                        .foregroundStyle(Theme.Colors.highlighted)
                         .lineLimit(1)
 
                     Text(goals.isEmpty ? "No goals today" : "\(metGoals) of \(goals.count) goals met")
                         .font(.caption)
-                        .foregroundStyle(Theme.Colors.secondaryLabel)
+                        .foregroundStyle(Theme.Colors.muted)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                 }
@@ -276,11 +276,11 @@ struct GoalCompletionWidgetView: View {
             if showIcon {
                 Image(systemName: "target")
                     .font(.title2)
-                    .foregroundStyle(Theme.Colors.tertiaryLabel)
+                    .foregroundStyle(Theme.Colors.muted)
             }
             Text("No goals are active today.")
                 .font(.caption)
-                .foregroundStyle(Theme.Colors.secondaryLabel)
+                .foregroundStyle(Theme.Colors.muted)
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -289,7 +289,7 @@ struct GoalCompletionWidgetView: View {
     private func overflowText(_ count: Int, font: Font) -> some View {
         Text("+\(count) more")
             .font(font)
-            .foregroundStyle(Theme.Colors.tertiaryLabel)
+            .foregroundStyle(Theme.Colors.muted)
             .lineLimit(1)
             .minimumScaleFactor(0.75)
             .accessibilityLabel(Text("\(count) more \(count == 1 ? "goal" : "goals")"))

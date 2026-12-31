@@ -31,12 +31,12 @@ struct ServerPickerView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 Section {
                     LabeledContent("Connected to", value: session.environment.displayName)
                     Text(session.environment.summary)
-                        .font(.footnote)
-                        .foregroundStyle(Theme.Colors.secondaryLabel)
+                        .font(Theme.Typography.footnote)
+                        .foregroundStyle(Theme.Colors.muted)
                 } header: {
                     Text("Current server")
                 }
@@ -54,8 +54,8 @@ struct ServerPickerView: View {
 
                     if case let .failed(message) = status {
                         Text(message)
-                            .font(.footnote)
-                            .foregroundStyle(Theme.Colors.danger)
+                            .font(Theme.Typography.footnote)
+                            .foregroundStyle(Theme.Colors.error)
                             .accessibilityAddTraits(.isStaticText)
                     }
 
@@ -72,13 +72,15 @@ struct ServerPickerView: View {
                 } header: {
                     Text("Self-hosted server")
                 } footer: {
-                    Text(
-                        """
-                        Enter the address of a TimeHex instance you run. \
-                        HTTPS is required unless the server is on your local network. \
-                        Switching servers signs you out of this one.
-                        """
-                    )
+                    SectionFooter {
+                        Text(
+                            """
+                            Enter the address of a TimeHex instance you run. \
+                            HTTPS is required unless the server is on your local network. \
+                            Switching servers signs you out of this one.
+                            """
+                        )
+                    }
                 }
 
                 if session.environment.isCustom {
@@ -88,6 +90,7 @@ struct ServerPickerView: View {
                             // build was compiled against.
                             requestSwitch(to: .builtIn)
                         }
+                        .foregroundStyle(Theme.Colors.primary)
                         .disabled(isBusy)
                     }
                 }

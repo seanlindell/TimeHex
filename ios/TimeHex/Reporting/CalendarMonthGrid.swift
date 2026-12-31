@@ -5,13 +5,11 @@
 
 import SwiftUI
 
-/// A month of days, each tinted by its goal-completion percentage.
+/// A month of days, each a small hexagon that fills as the day's score does.
 ///
-/// The colour is the whole point of the screen, so it fills the cell rather
-/// than tinting the number: the web can afford coloured text on a large grid,
-/// but at phone size a filled cell is the only version that reads as a heat
-/// map. The percentage itself is printed inside for anyone who needs the exact
-/// figure — and because colour alone shouldn't carry the meaning.
+/// It is the same mark the day screen shows large, so a month reads as a sheet
+/// of finished and unfinished days. The day's number sits inside it and the
+/// exact score under it: the color never carries the meaning alone.
 struct CalendarMonthGrid: View {
     let days: [Date]
     let month: Date
@@ -20,21 +18,21 @@ struct CalendarMonthGrid: View {
     let isLoading: Bool
     let onSelect: (Date) -> Void
 
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 7)
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 2), count: 7)
     private static let weekdayInitials = ["S", "M", "T", "W", "T", "F", "S"]
 
     var body: some View {
-        VStack(spacing: 6) {
-            HStack(spacing: 4) {
+        VStack(spacing: 10) {
+            HStack(spacing: 2) {
                 ForEach(Array(Self.weekdayInitials.enumerated()), id: \.offset) { _, initial in
                     Text(initial)
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Theme.Colors.tertiaryLabel)
+                        .font(Theme.Typography.captionStrong)
+                        .foregroundStyle(Theme.Colors.muted)
                         .frame(maxWidth: .infinity)
                 }
             }
 
-            LazyVGrid(columns: columns, spacing: 4) {
+            LazyVGrid(columns: columns, spacing: 10) {
                 ForEach(days, id: \.timeIntervalSince1970) { day in
                     Button {
                         onSelect(day)
@@ -52,6 +50,9 @@ struct CalendarMonthGrid: View {
                 }
             }
         }
+        // Seven columns leave a cell some 45 points: past this size the
+        // numbers would be cut off instead of larger.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 }
 
@@ -75,55 +76,29 @@ struct CalendarDayCell: View {
     }
 
     var body: some View {
-        VStack(spacing: 2) {
-            Text(dayNumber)
-                .font(.caption.weight(isToday ? .bold : .regular))
-                .foregroundStyle(numberColor)
-
-            if let percentage {
-                Text("\(Int(percentage.rounded()))")
-                    .font(.system(size: 10, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(percentageColor)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            } else if isLoading {
-                Text("·")
-                    .font(.system(size: 10))
-                    .foregroundStyle(Theme.Colors.tertiaryLabel)
-            } else {
-                // Keeps every cell the same height whether or not it has a
-                // percentage, so the grid doesn't jump as a month loads.
-                Text(" ")
-                    .font(.system(size: 10))
+        VStack(spacing: 3) {
+            HexScore(percentage: percentage, width: 42, lineWidth: 4) {
+                Text(dayNumber)
+                    .font(isToday ? Theme.Typography.footnoteStrong : Theme.Typography.footnote)
+                    .foregroundStyle(isToday ? Theme.Colors.onPrimary : Theme.Colors.highlighted)
+                    .frame(width: 25, height: 25)
+                    .background(isToday ? Theme.Colors.primary : .clear, in: .circle)
             }
+
+            // Every cell keeps the same height whether or not it has a
+            // percentage, so the grid doesn't jump as a month loads.
+            Text(percentage.map(ScoreText.short) ?? (isLoading ? "…" : " "))
+                .font(Theme.Typography.caption.monospacedDigit())
+                .foregroundStyle(Theme.Colors.muted)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 8)
-        .background(fill, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(
-            RoundedRectangle(cornerRadius: 8)
-                .strokeBorder(isToday ? Theme.Colors.primary : .clear, lineWidth: 2)
-        )
+        .contentShape(.rect)
         .opacity(isInMonth ? 1 : 0.35)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(accessibilityLabel))
         .accessibilityAddTraits(.isButton)
-    }
-
-    private var fill: Color {
-        guard let percentage else { return Theme.Colors.elevated }
-        return CompletionGradient.color(for: percentage).opacity(0.85)
-    }
-
-    /// The gradient runs through yellow, so a fixed foreground would vanish on
-    /// some cells. Dark text on a filled cell, normal label on an empty one.
-    private var numberColor: Color {
-        percentage == nil ? Theme.Colors.label : .black
-    }
-
-    private var percentageColor: Color {
-        percentage == nil ? Theme.Colors.tertiaryLabel : .black.opacity(0.75)
     }
 
     private var accessibilityLabel: String {

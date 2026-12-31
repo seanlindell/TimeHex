@@ -21,7 +21,7 @@ struct AccountDeletionView: View {
     }
 
     var body: some View {
-        Form {
+        ThemedForm {
             Section {
                 Text(
                     """
@@ -58,8 +58,9 @@ struct AccountDeletionView: View {
                 }
             case let .failed(message):
                 Section {
-                    Text(message).foregroundStyle(Theme.Colors.danger)
+                    Text(message).foregroundStyle(Theme.Colors.error)
                     Button("Try again") { Task { await store.load() } }
+                        .foregroundStyle(Theme.Colors.primary)
                 }
             }
         }
@@ -97,11 +98,13 @@ struct AccountDeletionView: View {
         } header: {
             Text("Confirm by email")
         } footer: {
-            Text(
-                store.hasSentCode
-                    ? "We sent a code to your account's email address. It works for one hour."
-                    : "Your account has no password, so we email you a code to confirm it's you."
-            )
+            SectionFooter {
+                Text(
+                    store.hasSentCode
+                        ? "We sent a code to your account's email address. It works for one hour."
+                        : "Your account has no password, so we email you a code to confirm it's you."
+                )
+            }
         }
     }
 
@@ -119,6 +122,7 @@ struct AccountDeletionView: View {
                     }
                 }
             }
+            .foregroundStyle(Theme.Colors.error)
             .disabled(store.proof(from: input) == nil || store.isDeleting)
             .confirmationDialog("Delete your account?", isPresented: $isConfirming, titleVisibility: .visible) {
                 Button("Delete account", role: .destructive) {
@@ -128,8 +132,10 @@ struct AccountDeletionView: View {
                 Text("Your account and all of its data will be permanently deleted.")
             }
         } footer: {
-            if let error = store.error {
-                Text(error).foregroundStyle(Theme.Colors.danger)
+            SectionFooter {
+                if let error = store.error {
+                    Text(error).foregroundStyle(Theme.Colors.error)
+                }
             }
         }
     }

@@ -72,7 +72,7 @@ struct SplitFlowSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 Section {
                     DatePicker(
                         "Split at",
@@ -88,7 +88,9 @@ struct SplitFlowSheet: View {
                 } header: {
                     Text("Split point")
                 } footer: {
-                    Text(bankedSummary)
+                    SectionFooter {
+                        Text(bankedSummary)
+                    }
                 }
 
                 Section {
@@ -137,8 +139,8 @@ struct SplitFlowSheet: View {
                 Button("\(minutes)m ago") {
                     splitPoint = now.addingTimeInterval(-Double(minutes * 60))
                 }
-                .buttonStyle(.bordered)
-                .font(.footnote)
+                .buttonStyle(.themed(.quiet))
+                .font(Theme.Typography.footnote)
             }
         }
     }

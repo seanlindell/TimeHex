@@ -39,7 +39,7 @@ struct SignInView: View {
 
                 if let notice = session.verificationNotice {
                     Label(notice, systemImage: "checkmark.circle.fill")
-                        .font(.footnote)
+                        .font(Theme.Typography.footnote)
                         .foregroundStyle(Theme.Colors.primary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .accessibilityAddTraits(.isStaticText)
@@ -49,16 +49,16 @@ struct SignInView: View {
                 // expired link, or one from a different server.
                 if let error = session.verificationError {
                     Text(error)
-                        .font(.footnote)
-                        .foregroundStyle(Theme.Colors.danger)
+                        .font(Theme.Typography.footnote)
+                        .foregroundStyle(Theme.Colors.error)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .accessibilityAddTraits(.isStaticText)
                 }
 
                 if let error = session.signInError {
                     Text(error)
-                        .font(.footnote)
-                        .foregroundStyle(Theme.Colors.danger)
+                        .font(Theme.Typography.footnote)
+                        .foregroundStyle(Theme.Colors.error)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .accessibilityAddTraits(.isStaticText)
                 }
@@ -74,9 +74,9 @@ struct SignInView: View {
                             }
                         }
                     } label: {
-                        Text("Continue with Google").bold().frame(maxWidth: .infinity, minHeight: 36)
+                        Text("Continue with Google").frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.themed(.quiet, isLarge: true))
                     .disabled(session.isSigningIn)
                 }
                 appleButton
@@ -88,7 +88,7 @@ struct SignInView: View {
             .frame(maxWidth: 420)
             .frame(maxWidth: .infinity)
         }
-        .background(Theme.Colors.background)
+        .background(Theme.Colors.shell)
         .scrollDismissesKeyboard(.interactively)
         .sheet(isPresented: $isShowingSignup) {
             SignupView(session: session)
@@ -111,15 +111,8 @@ struct SignInView: View {
     }
 
     private var header: some View {
-        VStack(spacing: 8) {
-            Text("TimeHex")
-                .font(.largeTitle.bold())
-                .foregroundStyle(Theme.Colors.primary)
-            Text("Sign in to track your time.")
-                .font(.subheadline)
-                .foregroundStyle(Theme.Colors.secondaryLabel)
-        }
-        .padding(.top, 48)
+        BrandHeader(title: "TimeHex", subtitle: "Sign in to track your time.")
+            .padding(.top, 40)
     }
 
     private var emailField: some View {
@@ -131,7 +124,7 @@ struct SignInView: View {
             .focused($focusedField, equals: .email)
             .submitLabel(.next)
             .onSubmit { focusedField = .password }
-            .textFieldStyle(.roundedBorder)
+            .textFieldStyle(.themed)
     }
 
     private var passwordField: some View {
@@ -140,31 +133,29 @@ struct SignInView: View {
             .focused($focusedField, equals: .password)
             .submitLabel(.go)
             .onSubmit { submit() }
-            .textFieldStyle(.roundedBorder)
+            .textFieldStyle(.themed)
     }
 
     private var signInButton: some View {
         Button(action: submit) {
             Group {
                 if session.isSigningIn {
-                    ProgressView().tint(.white)
+                    ProgressView().tint(Theme.Colors.onPrimary)
                 } else {
-                    Text("Sign in").bold()
+                    Text("Sign in")
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: 28)
+            .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.borderedProminent)
-        .tint(Theme.Colors.primarySurface)
-        .controlSize(.large)
+        .buttonStyle(.themed(isLarge: true))
         .disabled(session.isSigningIn)
     }
 
     private var divider: some View {
         HStack {
-            Rectangle().fill(Theme.Colors.separator).frame(height: 1)
-            Text("or").font(.footnote).foregroundStyle(Theme.Colors.tertiaryLabel)
-            Rectangle().fill(Theme.Colors.separator).frame(height: 1)
+            Rectangle().fill(Theme.Colors.border).frame(height: 1)
+            Text("or").font(Theme.Typography.footnote).foregroundStyle(Theme.Colors.muted)
+            Rectangle().fill(Theme.Colors.border).frame(height: 1)
         }
     }
 
@@ -188,15 +179,16 @@ struct SignInView: View {
         // the old style in place — an invisible button. Keying on the scheme
         // forces SwiftUI to rebuild it.
         .id(colorScheme)
-        .frame(height: 48)
+        .frame(height: 50)
+        .clipShape(.capsule)
         .disabled(session.isSigningIn)
     }
 
     private var signupFooter: some View {
         VStack(spacing: 6) {
             Text("Don't have an account?")
-                .font(.footnote)
-                .foregroundStyle(Theme.Colors.secondaryLabel)
+                .font(Theme.Typography.footnote)
+                .foregroundStyle(Theme.Colors.muted)
 
             switch session.signupAvailability {
             case .checking:
@@ -208,12 +200,12 @@ struct SignInView: View {
                     session.resetSignup()
                     isShowingSignup = true
                 }
-                .font(.footnote.weight(.semibold))
+                .font(Theme.Typography.footnoteStrong)
                 .tint(Theme.Colors.primary)
             case .disabled:
                 Text("New account signup is currently closed.")
-                    .font(.caption)
-                    .foregroundStyle(Theme.Colors.tertiaryLabel)
+                    .font(Theme.Typography.caption)
+                    .foregroundStyle(Theme.Colors.muted)
             }
         }
         .multilineTextAlignment(.center)
@@ -229,8 +221,8 @@ struct SignInView: View {
             isShowingServerPicker = true
         } label: {
             Label("Server: \(session.environment.displayName)", systemImage: "server.rack")
-                .font(.caption)
-                .foregroundStyle(Theme.Colors.tertiaryLabel)
+                .font(Theme.Typography.caption)
+                .foregroundStyle(Theme.Colors.muted)
         }
         .buttonStyle(.plain)
         .padding(.top, 4)

@@ -42,7 +42,7 @@ struct TrackView: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            ThemedList {
                 Section {
                     statusBanner
                     flowCard
@@ -52,7 +52,6 @@ struct TrackView: View {
 
                 todaySection
             }
-            .listStyle(.insetGrouped)
             .navigationTitle("Track")
             .toolbar { toolbarContent }
             .refreshable {
@@ -166,18 +165,21 @@ struct TrackView: View {
 
     private var todaySection: some View {
         Section {
+            if store.hasLoaded {
+                dayBand
+                    .padding(.vertical, 6)
+            }
+
             if store.entries.isEmpty, store.hasLoaded || store.loadError == nil {
                 Text(store.hasLoaded ? "Nothing tracked yet today." : "Loading today…")
-                    .foregroundStyle(Theme.Colors.secondaryLabel)
+                    .foregroundStyle(Theme.Colors.muted)
             } else {
                 ForEach(store.entries) { entry in
                     entryRow(entry)
                 }
             }
         } header: {
-            HStack {
-                Text("Today")
-                Spacer()
+            SectionHeading(title: "Today") {
                 // Ticks once a minute rather than once a second: the total is
                 // rendered to the minute, so a faster cadence would redraw the
                 // header sixty times for every change it can show.
@@ -187,10 +189,39 @@ struct TrackView: View {
                         boundary: timeZoneStore.dayBoundary,
                         fillType: settingsStore.entryFillType
                     )))
-                    .font(Theme.Typography.duration)
                 }
             }
         }
+    }
+
+    /// Today so far, with the running timer growing at its end. Redrawn once a
+    /// minute: a second is a hundredth of a point on it.
+    private var dayBand: some View {
+        TimelineView(.periodic(from: .now, by: 60)) { context in
+            let start = timeZoneStore.dayBoundary.startOfDay(for: context.date)
+            DayBand(
+                blocks: store.entries.map(DayBandBlock.init(entry:)) + runningBlock(from: start, to: context.date),
+                dayStart: start,
+                dayEnd: timeZoneStore.dayBoundary.startOfNextDay(for: start),
+                timeZone: timeZone,
+                now: context.date
+            )
+        }
+    }
+
+    private func runningBlock(from dayStart: Date, to now: Date) -> [DayBandBlock] {
+        guard store.flow.isRunning, let start = store.flow.startDate, now > max(start, dayStart) else { return [] }
+        let block = DayBandBlock(
+            // No entry has it: the server's ids start at 1.
+            id: 0,
+            start: max(start, dayStart),
+            end: now,
+            code: store.flow.timeBucketCode ?? "—",
+            name: store.flow.timeBucketName ?? "No bucket",
+            note: store.flow.description.flatMap { $0.isEmpty ? nil : $0 },
+            colorHex: store.flow.timeBucketColor
+        )
+        return [block]
     }
 
     private func entryRow(_ entry: Entry) -> some View {
@@ -208,7 +239,7 @@ struct TrackView: View {
             }
             // The app-wide green accent otherwise wins over the destructive
             // role's red, leaving Delete and Split identically coloured.
-            .tint(Theme.Colors.danger)
+            .tint(Theme.Colors.error)
 
             Button {
                 sheet = .splitEntry(entry)

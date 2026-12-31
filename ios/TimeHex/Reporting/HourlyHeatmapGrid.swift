@@ -27,12 +27,12 @@ struct HourlyHeatmapGrid: View {
     var body: some View {
         VStack(spacing: 12) {
             Toggle("Split by day", isOn: $splitByDay)
-                .font(.subheadline)
+                .font(Theme.Typography.subheadline)
 
             if !heatmap.hasData {
                 Text("No time tracked in this month.")
-                    .font(.footnote)
-                    .foregroundStyle(Theme.Colors.secondaryLabel)
+                    .font(Theme.Typography.footnote)
+                    .foregroundStyle(Theme.Colors.muted)
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.vertical, 20)
             } else {
@@ -49,8 +49,8 @@ struct HourlyHeatmapGrid: View {
                 hourGutter(Text(""))
                 ForEach(0 ..< columnCount, id: \.self) { column in
                     Text(splitByDay ? Self.dayInitials[column] : "All")
-                        .font(.caption2)
-                        .foregroundStyle(Theme.Colors.tertiaryLabel)
+                        .font(Theme.Typography.caption)
+                        .foregroundStyle(Theme.Colors.muted)
                         .frame(maxWidth: .infinity)
                 }
             }
@@ -72,8 +72,8 @@ struct HourlyHeatmapGrid: View {
 
     private func hourGutter(_ label: Text) -> some View {
         label
-            .font(.caption2)
-            .foregroundStyle(Theme.Colors.tertiaryLabel)
+            .font(Theme.Typography.caption)
+            .foregroundStyle(Theme.Colors.muted)
             .lineLimit(1)
             .minimumScaleFactor(0.65)
             .frame(width: 52, alignment: .trailing)
@@ -83,7 +83,7 @@ struct HourlyHeatmapGrid: View {
         let bucket = heatmap.bucket(hour: hour, dayIndex: dayIndex)
 
         return RoundedRectangle(cornerRadius: 3)
-            .fill(bucket.map { Color.bucket($0.color) } ?? Theme.Colors.elevated)
+            .fill(bucket.map { Color.bucket($0.color) } ?? Theme.Colors.inset.opacity(0.5))
             .frame(height: 14)
             .frame(maxWidth: .infinity)
             .onTapGesture {
@@ -100,8 +100,8 @@ struct HourlyHeatmapGrid: View {
                     .fill(Color.bucket(selection.color))
                     .frame(width: 10, height: 10)
                 Text(selection.name)
-                    .font(.footnote)
-                    .foregroundStyle(Theme.Colors.secondaryLabel)
+                    .font(Theme.Typography.footnote)
+                    .foregroundStyle(Theme.Colors.muted)
             }
         }
     }
@@ -115,8 +115,8 @@ struct HourlyHeatmapGrid: View {
                         .fill(Color.bucket(bucket.color))
                         .frame(width: 8, height: 8)
                     Text(bucket.name)
-                        .font(.caption)
-                        .foregroundStyle(Theme.Colors.secondaryLabel)
+                        .font(Theme.Typography.caption)
+                        .foregroundStyle(Theme.Colors.muted)
                 }
             }
         }

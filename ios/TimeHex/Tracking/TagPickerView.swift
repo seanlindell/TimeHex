@@ -28,7 +28,7 @@ struct TagPickerView: View {
     }
 
     var body: some View {
-        List {
+        ThemedList {
             if tags.isEmpty {
                 emptyState
             } else {
@@ -40,7 +40,7 @@ struct TagPickerView: View {
                             TagChip(code: tag.code, colorHex: tag.color)
 
                             Text(tag.name)
-                                .foregroundStyle(Theme.Colors.label)
+                                .foregroundStyle(Theme.Colors.highlighted)
 
                             Spacer(minLength: 8)
 
@@ -59,7 +59,7 @@ struct TagPickerView: View {
                     NavigationLink("Manage tags") {
                         TagManagementView(store: manageStore)
                     }
-                    .font(.footnote)
+                    .font(Theme.Typography.footnote)
                 }
             }
         }
@@ -166,12 +166,12 @@ struct TagSummary: View {
     var body: some View {
         if tags.isEmpty {
             Text("None")
-                .foregroundStyle(Theme.Colors.secondaryLabel)
+                .foregroundStyle(Theme.Colors.muted)
         } else {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 4) { chips }
                 Text("\(tags.count) selected")
-                    .foregroundStyle(Theme.Colors.secondaryLabel)
+                    .foregroundStyle(Theme.Colors.muted)
             }
         }
     }

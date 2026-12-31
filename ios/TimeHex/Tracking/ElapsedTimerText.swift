@@ -25,7 +25,7 @@ struct ElapsedTimerText: View {
 
             Text(DurationFormatter.string(seconds: elapsed, alwaysShowHours: true))
                 .font(font)
-                .foregroundStyle(Theme.Colors.label)
+                .foregroundStyle(Theme.Colors.highlighted)
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
                 .accessibilityLabel(Text("Elapsed time"))

@@ -32,13 +32,7 @@ struct SignupView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 20) {
-                    VStack(spacing: 8) {
-                        Text("Create your account")
-                            .font(.title2.bold())
-                        Text("Start tracking without leaving the app.")
-                            .font(.subheadline)
-                            .foregroundStyle(Theme.Colors.secondaryLabel)
-                    }
+                    BrandHeader(title: "Create your account", subtitle: "Start tracking without leaving the app.")
 
                     VStack(spacing: 12) {
                         TextField("Name", text: $username)
@@ -68,12 +62,12 @@ struct SignupView: View {
                             .submitLabel(.go)
                             .onSubmit { submit() }
                     }
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.themed)
 
                     if let error = session.signupError ?? session.signInError {
                         Text(error)
-                            .font(.footnote)
-                            .foregroundStyle(Theme.Colors.danger)
+                            .font(Theme.Typography.footnote)
+                            .foregroundStyle(Theme.Colors.error)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .accessibilityAddTraits(.isStaticText)
                     }
@@ -81,24 +75,22 @@ struct SignupView: View {
                     Button(action: submit) {
                         Group {
                             if session.isSigningUp {
-                                ProgressView().tint(.white)
+                                ProgressView().tint(Theme.Colors.onPrimary)
                             } else {
-                                Text("Create account").bold()
+                                Text("Create account")
                             }
                         }
-                        .frame(maxWidth: .infinity, minHeight: 28)
+                        .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(Theme.Colors.primarySurface)
-                    .controlSize(.large)
+                    .buttonStyle(.themed(isLarge: true))
                     .disabled(isBusy || session.signupAvailability == .disabled)
 
                     divider
                     appleButton
 
                     Text("If this server sends email, you'll receive a link that returns here to verify your address.")
-                        .font(.caption)
-                        .foregroundStyle(Theme.Colors.tertiaryLabel)
+                        .font(Theme.Typography.caption)
+                        .foregroundStyle(Theme.Colors.muted)
                         .multilineTextAlignment(.center)
 
                     LegalLinksFooter()
@@ -107,7 +99,7 @@ struct SignupView: View {
                 .frame(maxWidth: 420)
                 .frame(maxWidth: .infinity)
             }
-            .background(Theme.Colors.background)
+            .background(Theme.Colors.shell)
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Sign up")
             .navigationBarTitleDisplayMode(.inline)
@@ -126,9 +118,9 @@ struct SignupView: View {
 
     private var divider: some View {
         HStack {
-            Rectangle().fill(Theme.Colors.separator).frame(height: 1)
-            Text("or").font(.footnote).foregroundStyle(Theme.Colors.tertiaryLabel)
-            Rectangle().fill(Theme.Colors.separator).frame(height: 1)
+            Rectangle().fill(Theme.Colors.border).frame(height: 1)
+            Text("or").font(Theme.Typography.footnote).foregroundStyle(Theme.Colors.muted)
+            Rectangle().fill(Theme.Colors.border).frame(height: 1)
         }
     }
 
@@ -143,7 +135,8 @@ struct SignupView: View {
         }
         .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
         .id(colorScheme)
-        .frame(height: 48)
+        .frame(height: 50)
+        .clipShape(.capsule)
         .disabled(isBusy || session.signupAvailability == .disabled)
     }
 

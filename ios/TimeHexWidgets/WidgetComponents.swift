@@ -77,10 +77,10 @@ struct WidgetSignedOutView: View {
         VStack(spacing: 6) {
             Image(systemName: "person.crop.circle.badge.questionmark")
                 .font(.title2)
-                .foregroundStyle(Theme.Colors.secondaryLabel)
+                .foregroundStyle(Theme.Colors.muted)
             Text("Open TimeHex to sign in")
                 .font(.caption)
-                .foregroundStyle(Theme.Colors.secondaryLabel)
+                .foregroundStyle(Theme.Colors.muted)
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -104,7 +104,7 @@ struct StaleBadge: View {
             }
         }
         .font(.system(size: 10))
-        .foregroundStyle(Theme.Colors.tertiaryLabel)
+        .foregroundStyle(Theme.Colors.muted)
         .multilineTextAlignment(alignment)
         .lineLimit(1)
     }

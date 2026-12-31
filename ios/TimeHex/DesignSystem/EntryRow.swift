@@ -10,31 +10,31 @@ struct EntryRow: View {
     let entry: Entry
     let timeZone: TimeZone
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let range = EntryTimeRange(entry: entry, accountZone: timeZone, locale: locale)
-        HStack(alignment: .top, spacing: Theme.Metrics.rowSpacing) {
-            BucketChip(
-                code: entry.timeBucketCode ?? "—",
-                colorHex: entry.timeBucketColor,
-                size: .compact
-            )
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: Theme.Metrics.rowSpacing))
+        layout {
+            ChipColumn(code: entry.timeBucketCode ?? "—", colorHex: entry.timeBucketColor)
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(entry.timeBucketName ?? "No bucket")
-                    .font(.body)
-                    .foregroundStyle(Theme.Colors.label)
+                    .font(Theme.Typography.bodyStrong)
+                    .foregroundStyle(Theme.Colors.highlighted)
 
                 if let description = entry.description, !description.isEmpty {
                     Text(description)
-                        .font(.footnote)
-                        .foregroundStyle(Theme.Colors.secondaryLabel)
+                        .font(Theme.Typography.footnote)
+                        .foregroundStyle(Theme.Colors.muted)
                         .lineLimit(2)
                 }
 
                 Text(DayOffsetMarker.appended(to: range.clockRange, offset: range.dayOffset))
-                    .font(.caption)
-                    .foregroundStyle(Theme.Colors.tertiaryLabel)
+                    .font(Theme.Typography.caption)
+                    .foregroundStyle(Theme.Colors.muted)
                     // "+1" is compact but opaque read aloud.
                     .accessibilityLabel(Text(DayOffsetMarker.spoken(range.clockRange, offset: range.dayOffset)))
 
@@ -51,7 +51,7 @@ struct EntryRow: View {
 
             Text(DurationFormatter.compact(seconds: entry.ownedDuration))
                 .font(Theme.Typography.duration)
-                .foregroundStyle(Theme.Colors.secondaryLabel)
+                .foregroundStyle(Theme.Colors.highlighted)
         }
         .padding(.vertical, 6)
         .accessibilityElement(children: .combine)

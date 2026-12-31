@@ -38,11 +38,13 @@ struct IdentityFields: View {
 
             ColorField(colorHex: $colorHex)
         } footer: {
-            if Self.nameTooLong(name) {
-                Text("Use at most 255 characters.").foregroundStyle(Theme.Colors.danger)
+            SectionFooter {
+                if Self.nameTooLong(name) {
+                    Text("Use at most 255 characters.").foregroundStyle(Theme.Colors.error)
+                }
+                Text(CodeRules.requirement)
+                    .foregroundStyle(CodeRules.isValid(code, original: originalCode) ? Theme.Colors.muted : Theme.Colors.error)
             }
-            Text(CodeRules.requirement)
-                .foregroundStyle(CodeRules.isValid(code, original: originalCode) ? Theme.Colors.secondaryLabel : Theme.Colors.danger)
         }
     }
 }
@@ -85,14 +87,14 @@ struct ColorField: View {
     }
 
     var body: some View {
-        HStack {
+        HStack(spacing: 14) {
             ColorPicker("Color", selection: color, supportsOpacity: false)
 
             Button("Random") {
                 colorHex = Color.randomBucketHex()
             }
-            .buttonStyle(.bordered)
-            .font(.footnote)
+            .buttonStyle(.themed(.quiet))
+            .font(Theme.Typography.footnote)
         }
         .onAppear {
             if Color(hex: colorHex) == nil {
@@ -137,7 +139,7 @@ struct DurationField: View {
                         Text(DurationFormatter.string(seconds: Double(seconds), alwaysShowHours: true))
                             .font(Theme.Typography.duration)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.themed(.quiet))
                 }
             }
 
@@ -146,6 +148,7 @@ struct DurationField: View {
                     seconds = min(max(value, 0), DurationWheel.limits.upperBound)
                 }
                 .buttonStyle(.borderless)
+                .foregroundStyle(Theme.Colors.primary)
             }
 
             if isExpanded, seconds != nil {
@@ -239,7 +242,7 @@ struct DeleteButton: View {
             // green accent, and `.tint` on the button doesn't reach it either —
             // so the label colours itself, or delete doesn't read as delete.
             Label(title, systemImage: "trash")
-                .foregroundStyle(Theme.Colors.danger)
+                .foregroundStyle(Theme.Colors.error)
         }
         .confirmationDialog(confirmationTitle, isPresented: $isConfirming, titleVisibility: .visible) {
             Button("Delete", role: .destructive, action: action)

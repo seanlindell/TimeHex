@@ -31,7 +31,7 @@ struct EmailVerificationView: View {
 
                 VStack(spacing: 8) {
                     Text("Verify your email")
-                        .font(.title2.bold())
+                        .font(Theme.Typography.title)
                     Group {
                         switch context {
                         case .signup:
@@ -40,29 +40,29 @@ struct EmailVerificationView: View {
                             Text("Open the verification link sent to **\(email)**, or paste it below.")
                         }
                     }
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.Colors.secondaryLabel)
+                    .font(Theme.Typography.subheadline)
+                    .foregroundStyle(Theme.Colors.muted)
                     .multilineTextAlignment(.center)
                 }
 
                 if let notice = session.verificationNotice {
                     Label(notice, systemImage: "checkmark.circle.fill")
-                        .font(.footnote)
+                        .font(Theme.Typography.footnote)
                         .foregroundStyle(Theme.Colors.primary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
                 if let error = session.verificationError {
                     Text(error)
-                        .font(.footnote)
-                        .foregroundStyle(Theme.Colors.danger)
+                        .font(Theme.Typography.footnote)
+                        .foregroundStyle(Theme.Colors.error)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .accessibilityAddTraits(.isStaticText)
                 }
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Or paste the link from your email")
-                        .font(.footnote.weight(.semibold))
+                        .font(Theme.Typography.footnoteStrong)
                     TextField("Verification link or token", text: $verificationInput)
                         .textContentType(.URL)
                         .textInputAutocapitalization(.never)
@@ -70,22 +70,20 @@ struct EmailVerificationView: View {
                         .focused($isInputFocused)
                         .submitLabel(.go)
                         .onSubmit { verify() }
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(.themed)
                 }
 
                 Button(action: verify) {
                     Group {
                         if session.isVerifyingEmail {
-                            ProgressView().tint(.white)
+                            ProgressView().tint(Theme.Colors.onPrimary)
                         } else {
-                            Text("Verify email").bold()
+                            Text("Verify email")
                         }
                     }
-                    .frame(maxWidth: .infinity, minHeight: 28)
+                    .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(Theme.Colors.primarySurface)
-                .controlSize(.large)
+                .buttonStyle(.themed(isLarge: true))
                 .disabled(session.isVerifyingEmail || session.isResendingVerification)
 
                 Button {
@@ -103,19 +101,19 @@ struct EmailVerificationView: View {
                     Button("Continue for now") {
                         session.continueWithoutVerification()
                     }
-                    .font(.footnote.weight(.semibold))
+                    .font(Theme.Typography.footnoteStrong)
                     .disabled(session.isVerifyingEmail || session.isResendingVerification)
 
                     Button("Sign out", role: .destructive) {
                         Task { await session.signOut() }
                     }
-                    .font(.footnote)
+                    .font(Theme.Typography.footnote)
                     .disabled(session.isVerifyingEmail || session.isResendingVerification)
                 }
 
                 Text(verificationFootnote)
-                    .font(.caption)
-                    .foregroundStyle(Theme.Colors.tertiaryLabel)
+                    .font(Theme.Typography.caption)
+                    .foregroundStyle(Theme.Colors.muted)
                     .multilineTextAlignment(.center)
             }
             .padding(Theme.Metrics.contentPadding)
@@ -123,7 +121,7 @@ struct EmailVerificationView: View {
             .frame(maxWidth: 420)
             .frame(maxWidth: .infinity)
         }
-        .background(Theme.Colors.background)
+        .background(Theme.Colors.shell)
         .scrollDismissesKeyboard(.interactively)
     }
 

@@ -85,7 +85,7 @@ struct GoalEditorView: View {
     // MARK: - Form
 
     private func form(_ draft: Binding<GoalDraft>) -> some View {
-        Form {
+        ThemedForm {
             IdentityFields(
                 namePrompt: "Goal name",
                 originalCode: draft.wrappedValue.originalCode,
@@ -122,7 +122,9 @@ struct GoalEditorView: View {
 
             Toggle("Favorite", isOn: draft.favorite)
         } footer: {
-            Text("Weight decides how much this goal pulls on the day's overall percentage, relative to your other goals.")
+            SectionFooter {
+                Text("Weight decides how much this goal pulls on the day's overall percentage, relative to your other goals.")
+            }
         }
     }
 
@@ -136,9 +138,11 @@ struct GoalEditorView: View {
                 }
             }
         } footer: {
-            if draft.wrappedValue.buckets.isEmpty {
-                Text("A goal needs at least one bucket — that's the time it counts.")
-                    .foregroundStyle(Theme.Colors.danger)
+            SectionFooter {
+                if draft.wrappedValue.buckets.isEmpty {
+                    Text("A goal needs at least one bucket — that's the time it counts.")
+                        .foregroundStyle(Theme.Colors.error)
+                }
             }
         }
     }
@@ -160,9 +164,11 @@ struct GoalEditorView: View {
         } header: {
             Text("Daily limits")
         } footer: {
-            if let impossible = draft.wrappedValue.impossibleRanges.first {
-                Text("\(impossible.timeType.label) has a minimum above its maximum, so it can never be met.")
-                    .foregroundStyle(Theme.Colors.danger)
+            SectionFooter {
+                if let impossible = draft.wrappedValue.impossibleRanges.first {
+                    Text("\(impossible.timeType.label) has a minimum above its maximum, so it can never be met.")
+                        .foregroundStyle(Theme.Colors.error)
+                }
             }
         }
     }
@@ -186,10 +192,12 @@ struct GoalEditorView: View {
                 )
             }
         } footer: {
-            Text("""
-            An override replaces this goal's window for a single day. To change one you already made, \
-            open that day from History and tap its goal.
-            """)
+            SectionFooter {
+                Text("""
+                An override replaces this goal's window for a single day. To change one you already made, \
+                open that day from History and tap its goal.
+                """)
+            }
         }
     }
 
@@ -251,7 +259,7 @@ struct GoalBucketSummary: View {
     var body: some View {
         if buckets.isEmpty {
             Text("None")
-                .foregroundStyle(Theme.Colors.secondaryLabel)
+                .foregroundStyle(Theme.Colors.muted)
         } else {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 4) {
@@ -260,7 +268,7 @@ struct GoalBucketSummary: View {
                     }
                 }
                 Text("\(buckets.count) selected")
-                    .foregroundStyle(Theme.Colors.secondaryLabel)
+                    .foregroundStyle(Theme.Colors.muted)
             }
         }
     }
@@ -276,7 +284,7 @@ struct GoalBucketPicker: View {
     @Binding var selection: [Int]
 
     var body: some View {
-        List {
+        ThemedList {
             section("Buckets", buckets: store.activeBuckets)
 
             if !store.deletedBuckets.isEmpty {
@@ -294,9 +302,9 @@ struct GoalBucketPicker: View {
                     toggle(bucket.id)
                 } label: {
                     HStack(spacing: Theme.Metrics.rowSpacing) {
-                        BucketChip(code: bucket.code, colorHex: bucket.color, size: .compact)
+                        ChipColumn(code: bucket.code, colorHex: bucket.color)
                         Text(bucket.name)
-                            .foregroundStyle(Theme.Colors.label)
+                            .foregroundStyle(Theme.Colors.highlighted)
                         Spacer(minLength: 8)
                         if selection.contains(bucket.id) {
                             Image(systemName: "checkmark")

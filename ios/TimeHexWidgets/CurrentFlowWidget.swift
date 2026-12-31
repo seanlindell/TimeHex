@@ -16,7 +16,7 @@ struct CurrentFlowWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "net.timehex.widget.currentFlow", provider: TrackingTimelineProvider()) { entry in
             CurrentFlowWidgetView(entry: entry)
-                .containerBackground(Theme.Colors.background, for: .widget)
+                .containerBackground(Theme.Colors.shell, for: .widget)
         }
         .configurationDisplayName("Current Flow")
         .description("See what you're tracking, and start or stop a flow.")
@@ -52,12 +52,12 @@ struct CurrentFlowWidgetView: View {
             }
 
             FlowTimerText(start: flow.startedAt)
-                .foregroundStyle(Theme.Colors.label)
+                .foregroundStyle(Theme.Colors.highlighted)
 
             if let description = flow.description, family != .systemSmall {
                 Text(description)
                     .font(.caption)
-                    .foregroundStyle(Theme.Colors.secondaryLabel)
+                    .foregroundStyle(Theme.Colors.muted)
                     .lineLimit(1)
             }
 
@@ -69,10 +69,10 @@ struct CurrentFlowWidgetView: View {
                         .font(.caption.weight(.semibold))
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
-                        .background(Theme.Colors.danger.opacity(0.18), in: .capsule)
+                        .background(Theme.Colors.error.opacity(0.18), in: .capsule)
                 }
                 .buttonStyle(.plain)
-                .tint(Theme.Colors.danger)
+                .tint(Theme.Colors.error)
 
                 if entry.isFromCache {
                     StaleBadge(capturedAt: entry.snapshot.cacheDate(for: .flow))
@@ -89,7 +89,7 @@ struct CurrentFlowWidgetView: View {
             HStack(spacing: 4) {
                 Text("Not tracking")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Theme.Colors.secondaryLabel)
+                    .foregroundStyle(Theme.Colors.muted)
                 Spacer(minLength: 0)
                 if entry.isFromCache {
                     StaleBadge(capturedAt: entry.snapshot.cacheDate(for: .flow))
@@ -99,7 +99,7 @@ struct CurrentFlowWidgetView: View {
             if quickStart.isEmpty {
                 Text("Start a flow in the app to see your buckets here.")
                     .font(.caption)
-                    .foregroundStyle(Theme.Colors.tertiaryLabel)
+                    .foregroundStyle(Theme.Colors.muted)
             } else {
                 // Small fits two tiles without the names truncating to initials;
                 // medium fits four in two columns.

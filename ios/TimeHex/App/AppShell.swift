@@ -131,7 +131,6 @@ struct AppShell: View {
                 selection = .track
             }
         }
-        .tint(Theme.Colors.primary)
         .timezoneMismatchPrompt(store: timeZoneStore, client: session.client)
         // All goal lists and editors push onto a tab's stack and share one store.
         .alert("Couldn't do that", isPresented: goalManagementStore.actionErrorBinding) {
@@ -210,7 +209,7 @@ private struct SettingsTab: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            ThemedList {
                 Section("Manage") {
                     NavigationLink {
                         BucketManagementView(store: bucketStore)
@@ -242,6 +241,7 @@ private struct SettingsTab: View {
                         Button("Use this device's timezone") {
                             saveTimeZone(timeZoneStore.deviceTimeZoneName)
                         }
+                        .foregroundStyle(Theme.Colors.primary)
                         .disabled(timeZoneStore.isUpdating)
                     }
                 }
@@ -254,15 +254,17 @@ private struct SettingsTab: View {
                     } label: {
                         LabeledContent("Server", value: session.environment.displayName)
                     }
-                    .tint(Theme.Colors.label)
+                    .tint(Theme.Colors.highlighted)
                 } header: {
                     Text("Server")
                 } footer: {
-                    Text(
-                        session.environment.isCustom
-                            ? "\(session.environment.summary) This account and everything on these tabs live there."
-                            : "\(session.environment.summary) Tap to point the app at an instance you run."
-                    )
+                    SectionFooter {
+                        Text(
+                            session.environment.isCustom
+                                ? "\(session.environment.summary) This account and everything on these tabs live there."
+                                : "\(session.environment.summary) Tap to point the app at an instance you run."
+                        )
+                    }
                 }
 
                 SafariExtensionSection()
@@ -274,7 +276,7 @@ private struct SettingsTab: View {
                         } label: {
                             LabeledContent("Username", value: settings.username)
                         }
-                        .tint(Theme.Colors.label)
+                        .tint(Theme.Colors.highlighted)
                         .disabled(settingsStore.saving != nil)
 
                         emailStatus(settings)
@@ -295,7 +297,7 @@ private struct SettingsTab: View {
                         AccountDeletionView(session: session)
                     } label: {
                         Label("Delete account", systemImage: "trash")
-                            .foregroundStyle(Theme.Colors.danger)
+                            .foregroundStyle(Theme.Colors.error)
                     }
                 }
 
@@ -317,9 +319,12 @@ private struct SettingsTab: View {
                             }
                         }
                     }
+                    .foregroundStyle(Theme.Colors.error)
                     .disabled(isSigningOut)
                 } footer: {
-                    Text("Signing out revokes this device's token on the server.")
+                    SectionFooter {
+                        Text("Signing out revokes this device's token on the server.")
+                    }
                 }
             }
             .navigationTitle("Settings")

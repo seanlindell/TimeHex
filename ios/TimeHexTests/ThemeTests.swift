@@ -1,0 +1,159 @@
+//
+//  ThemeTests.swift
+//  TimeHexTests
+//
+
+import SwiftUI
+import Testing
+@testable import TimeHex
+import UIKit
+
+@Suite("Theme")
+@MainActor
+struct ThemeTests {
+    private func luminance(_ hex: UInt32) -> Double {
+        UserColor.RGB(
+            red: Double(hex >> 16 & 0xFF) / 255,
+            green: Double(hex >> 8 & 0xFF) / 255,
+            blue: Double(hex & 0xFF) / 255
+        ).luminance
+    }
+
+    private func contrast(_ one: Double, _ other: Double) -> Double {
+        (max(one, other) + 0.05) / (min(one, other) + 0.05)
+    }
+
+    @Test("text and buttons are readable in both modes")
+    func contrastOfTheDefaultPalette() {
+        let palette = Palette.emerald
+        for mode in [\ThemeColor.light, \ThemeColor.dark] {
+            for text in [
+                palette.highlighted,
+                palette.text,
+                palette.muted,
+                palette.primary,
+                palette.error,
+                palette.warning,
+                palette.success,
+            ] {
+                for surface in [palette.panel, palette.shell] {
+                    #expect(contrast(luminance(text[keyPath: mode]), luminance(surface[keyPath: mode])) >= 4.5)
+                }
+            }
+            #expect(contrast(luminance(palette.onPrimary[keyPath: mode]), luminance(palette.primary[keyPath: mode])) >= 4.5)
+            #expect(contrast(luminance(palette.onError[keyPath: mode]), luminance(palette.error[keyPath: mode])) >= 4.5)
+        }
+    }
+
+    /// What user themes need: one value set at the root, and no change to a screen.
+    @Test("another palette set at the root recolors a view under it")
+    func paletteReachesTheScreen() throws {
+        var other = Palette.emerald
+        other.primary = ThemeColor(light: 0xFF0000, dark: 0x0000FF)
+
+        for (scheme, expected) in [(ColorScheme.light, [255, 0, 0]), (.dark, [0, 0, 255])] {
+            let renderer = ImageRenderer(
+                content: Theme.Colors.primary
+                    .frame(width: 20, height: 20)
+                    .themed(other)
+                    .environment(\.colorScheme, scheme)
+            )
+            let color = try pixel(of: #require(renderer.uiImage))
+            #expect(color == expected)
+        }
+    }
+
+    private func pixel(of image: UIImage) throws -> [Int] {
+        var data = [UInt8](repeating: 0, count: 4)
+        let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+        let context = try #require(CGContext(
+            data: &data, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+            space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        let source = try #require(image.cgImage)
+        context.draw(source, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return data.prefix(3).map(Int.init)
+    }
+
+    @Test("Manrope is in the app, so no text falls back to the system's typeface")
+    func typeface() {
+        for weight in [ManropeWeight.medium, .semibold, .bold, .heavy] {
+            #expect(UIFont(name: weight.rawValue, size: 12) != nil)
+        }
+    }
+}
+
+@Suite("A picked color")
+struct UserColorTests {
+    /// White, black, yellow, and the hues around the wheel at full strength.
+    private static let picked: [UserColor.RGB] = [
+        .init(red: 1, green: 1, blue: 1), .init(red: 0, green: 0, blue: 0), .init(red: 0.5, green: 0.5, blue: 0.5),
+        .init(red: 1, green: 0, blue: 0), .init(red: 1, green: 1, blue: 0), .init(red: 0, green: 1, blue: 0),
+        .init(red: 0, green: 1, blue: 1), .init(red: 0, green: 0, blue: 1), .init(red: 1, green: 0, blue: 1),
+    ]
+
+    @Test("reads as text on a panel in both modes", arguments: picked)
+    func ink(color: UserColor.RGB) {
+        #expect(1.05 / (UserColor.ink(color, .light).luminance + 0.05) >= 4.5)
+        // The dark panel, #131D19.
+        #expect((UserColor.ink(color, .dark).luminance + 0.05) / (0.0113 + 0.05) >= 4.5)
+    }
+
+    @Test("moves as an outline only where it would disappear")
+    func edge() {
+        let blue = UserColor.RGB(red: 0.15, green: 0.39, blue: 0.92)
+        #expect(UserColor.edge(blue, .light) == blue)
+        #expect(UserColor.edge(blue, .dark) == blue)
+        #expect(UserColor.edge(.init(red: 1, green: 1, blue: 1), .light).luminance < 0.75)
+        #expect(UserColor.edge(.init(red: 0, green: 0, blue: 0), .dark).luminance > 0.03)
+    }
+}
+
+@Suite("Goal rows and the day band")
+struct GoalAndDayLayoutTests {
+    @Test("a goal's standing, in the web's words")
+    func standing() {
+        #expect(GoalStanding(status: .complete, duration: 100, minimum: 60, maximum: nil).text == "Met")
+        #expect(GoalStanding(status: .fail, duration: 10800, minimum: 14400, maximum: nil).text == "1h short")
+        #expect(GoalStanding(status: .incomplete, duration: 0, minimum: 14400, maximum: nil).text == "4h to go")
+        #expect(GoalStanding(status: .over, duration: 7200, minimum: nil, maximum: 3600).text == "1h over")
+        #expect(GoalStanding(status: .incomplete, duration: 7200, minimum: nil, maximum: nil).text == "Open")
+    }
+
+    @Test("a bar leaves room past the maximum, and marks each limit on it")
+    func bar() {
+        let window = GoalBarLayout(duration: 3600, minimum: 3600, maximum: 7200)
+        #expect(window.fill == 3600 / (7200 * 1.15))
+        #expect(window.marks.count == 2)
+
+        // A minimum on its own is the end of the bar, which needs no mark.
+        #expect(GoalBarLayout(duration: 1800, minimum: 3600, maximum: nil).marks.isEmpty)
+        #expect(GoalBarLayout(duration: 7200, minimum: 3600, maximum: nil).marks == [0.5])
+        #expect(GoalBarLayout(duration: 0, minimum: nil, maximum: nil).fill == 0)
+    }
+
+    private func block(_ id: Int, _ start: Double, _ end: Double) -> DayBandBlock {
+        DayBandBlock(
+            id: id, start: Date(timeIntervalSince1970: start), end: Date(timeIntervalSince1970: end),
+            code: "WRK", name: "Work", colorHex: nil
+        )
+    }
+
+    @Test("blocks at the same time get lanes, and blocks that only touch don't")
+    func lanes() {
+        let lanes = DayBandLayout.lanes(for: [block(1, 0, 3600), block(2, 3600, 7200), block(3, 5400, 9000)])
+        #expect(lanes[1] == .init(index: 0, count: 1))
+        #expect(lanes[2] == .init(index: 0, count: 2))
+        #expect(lanes[3] == .init(index: 1, count: 2))
+    }
+
+    @Test("the hour lines stay on the clock through a clock change")
+    func hours() throws {
+        let zone = try #require(TimeZone(identifier: "Europe/London"))
+        let boundary = DayBoundary(timeZone: zone)
+        let start = try boundary.startOfDay(for: #require(boundary.date(fromKey: "2026-03-29")))
+        let hours = DayBandLayout.hours(from: start, to: boundary.startOfNextDay(for: start), timeZone: zone)
+        #expect(hours.map(\.hour) == [6, 12, 18])
+        #expect(hours.first?.date == start.addingTimeInterval(5 * 3600))
+    }
+}

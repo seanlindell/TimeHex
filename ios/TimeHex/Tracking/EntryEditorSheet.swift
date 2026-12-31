@@ -83,7 +83,7 @@ struct EntryEditorSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 bucketSection
                 timeSection
                 descriptionSection
@@ -91,13 +91,12 @@ struct EntryEditorSheet: View {
 
                 if let onDelete {
                     Section {
-                        // `.tint` as well as the destructive role: the role
-                        // reddens the title but leaves the symbol on the app's
-                        // green accent, so delete doesn't read as delete.
+                        // Its own color as well as the destructive role: the
+                        // themed list sets the text color of its rows.
                         Button("Delete Entry", systemImage: "trash", role: .destructive) {
                             isConfirmingDelete = true
                         }
-                        .tint(Theme.Colors.danger)
+                        .foregroundStyle(Theme.Colors.error)
                         .confirmationDialog(
                             "Delete this entry?",
                             isPresented: $isConfirmingDelete,
@@ -116,7 +115,7 @@ struct EntryEditorSheet: View {
             .safeAreaInset(edge: .top) {
                 if let submissionError {
                     Text(submissionError)
-                        .foregroundStyle(Theme.Colors.danger)
+                        .foregroundStyle(Theme.Colors.error)
                         .padding()
                         .frame(maxWidth: .infinity)
                         .background(.regularMaterial)
@@ -218,12 +217,14 @@ struct EntryEditorSheet: View {
                 // range as an error just because nothing is picked yet.
                 Text(problem == nil ? DurationFormatter.compact(seconds: draft.duration) : "—")
                     .font(Theme.Typography.duration)
-                    .foregroundStyle(problem == nil ? Theme.Colors.secondaryLabel : Theme.Colors.danger)
+                    .foregroundStyle(problem == nil ? Theme.Colors.muted : Theme.Colors.error)
             }
         } footer: {
-            if let problem {
-                Text(problem)
-                    .foregroundStyle(Theme.Colors.danger)
+            SectionFooter {
+                if let problem {
+                    Text(problem)
+                        .foregroundStyle(Theme.Colors.error)
+                }
             }
         }
     }

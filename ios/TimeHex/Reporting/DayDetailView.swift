@@ -74,12 +74,11 @@ struct DayDetailView: View {
     }
 
     var body: some View {
-        List {
+        ThemedList {
             if store.isOffline || store.loadError != nil {
                 Section {
                     statusBanner
                 }
-                .listRowBackground(Color.clear)
             }
 
             if store.isEmpty {
@@ -92,13 +91,12 @@ struct DayDetailView: View {
                 }
                 .listRowBackground(Color.clear)
             } else {
-                completionSection
+                bandSection
                 goalSection
-                distributionSection
+                bucketSection
                 entrySection
             }
         }
-        .listStyle(.insetGrouped)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbarContent }
@@ -132,58 +130,61 @@ struct DayDetailView: View {
     }
 
     @ViewBuilder
-    private var completionSection: some View {
-        if store.hasLoaded, !store.composite.goalStatuses.isEmpty {
+    private var bandSection: some View {
+        if let start = dayBoundary.date(fromKey: store.dayKey).map(dayBoundary.startOfDay(for:)), store.hasLoaded {
             Section {
-                DayCompletionRing(
-                    percentage: store.composite.dayPercentage,
-                    size: 140,
-                    caption: "Goal Progress"
+                DayBand(
+                    blocks: store.composite.entries.map(DayBandBlock.init(entry:)),
+                    dayStart: start,
+                    dayEnd: dayBoundary.startOfNextDay(for: start),
+                    timeZone: timeZone,
+                    now: Date()
                 )
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
+                .padding(.vertical, 6)
             }
-            .listRowBackground(Color.clear)
         }
+    }
+
+    private var metCount: Int {
+        store.composite.goalStatuses.count(where: \.status.isMet)
     }
 
     @ViewBuilder
     private var goalSection: some View {
         if !store.composite.goalStatuses.isEmpty {
             Section {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
-                    ForEach(store.composite.goalStatuses) { goal in
-                        // A `Button` driving `navigationDestination`, not a
-                        // `NavigationLink`: the whole grid is one `List` row, and
-                        // several links inside one row collapse into a single
-                        // destination — every card would open the same goal — and
-                        // each one draws a disclosure chevron that means nothing
-                        // on a grid tile.
-                        Button {
-                            overrideRoute = DayOverrideRoute(goalId: goal.goalId, overrideId: goal.overrideId)
-                        } label: {
-                            GoalStatusCard(goal: goal)
-                        }
-                        .buttonStyle(.plain)
+                ScoreSummary(
+                    percentage: store.composite.dayPercentage,
+                    metCount: metCount,
+                    goalCount: store.composite.goalStatuses.count,
+                    tracked: store.composite.trackedTotal
+                )
+                .padding(.vertical, 8)
+
+                ForEach(store.composite.goalStatuses) { goal in
+                    Button {
+                        overrideRoute = DayOverrideRoute(goalId: goal.goalId, overrideId: goal.overrideId)
+                    } label: {
+                        GoalRow(goal: goal)
                     }
+                    .buttonStyle(.plain)
                 }
-                .padding(.vertical, 4)
-            } header: {
-                Text("Goals")
             } footer: {
-                Text("Tap a goal to change its minimum and maximum for this day only.")
+                SectionFooter {
+                    Text("Tap a goal to change its minimum and maximum for this day only.")
+                }
             }
-            .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
         }
     }
 
     @ViewBuilder
-    private var distributionSection: some View {
+    private var bucketSection: some View {
         if !slices.isEmpty {
-            Section("Where the time went") {
-                BucketDonutChart(slices: slices, total: store.composite.trackedTotal)
+            Section {
+                BucketBars(slices: slices, total: store.composite.trackedTotal)
                     .padding(.vertical, 8)
+            } header: {
+                SectionHeading(title: "Buckets")
             }
         }
     }
@@ -192,18 +193,15 @@ struct DayDetailView: View {
         Section {
             if store.entries.isEmpty, store.hasLoaded || store.loadError == nil {
                 Text(store.hasLoaded ? "No entries this day." : "Loading…")
-                    .foregroundStyle(Theme.Colors.secondaryLabel)
+                    .foregroundStyle(Theme.Colors.muted)
             } else {
                 ForEach(store.entries) { entry in
                     EntryRow(entry: entry, timeZone: timeZone)
                 }
             }
         } header: {
-            HStack {
-                Text("Entries")
-                Spacer()
+            SectionHeading(title: "Entries") {
                 Text(DurationFormatter.compact(seconds: store.composite.trackedTotal))
-                    .font(Theme.Typography.duration)
             }
         }
     }
@@ -230,5 +228,31 @@ struct DayDetailView: View {
         guard let date = dayBoundary.date(fromKey: store.dayKey) else { return store.dayKey }
         let style = DayBoundary(timeZone: timeZone).accountStyle(Date.FormatStyle(date: .abbreviated, time: .omitted))
         return date.formatted(style)
+    }
+}
+
+extension DayBandBlock {
+    init(entry: DayEntry) {
+        self.init(
+            id: entry.id,
+            start: Epoch.date(seconds: entry.ownedStartTime),
+            end: Epoch.date(seconds: entry.ownedEndTime),
+            code: entry.timeBucketCode ?? "—",
+            name: entry.timeBucketName ?? "No bucket",
+            note: entry.description.flatMap { $0.isEmpty ? nil : $0 },
+            colorHex: entry.timeBucketColor
+        )
+    }
+
+    init(entry: Entry) {
+        self.init(
+            id: entry.id,
+            start: entry.ownedStartDate,
+            end: entry.ownedEndDate,
+            code: entry.timeBucketCode ?? "—",
+            name: entry.timeBucketName ?? "No bucket",
+            note: entry.description.flatMap { $0.isEmpty ? nil : $0 },
+            colorHex: entry.timeBucketColor
+        )
     }
 }

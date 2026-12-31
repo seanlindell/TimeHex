@@ -26,27 +26,25 @@ struct VersionMismatchView: View {
 
                 VStack(spacing: 8) {
                     Text(mismatch.title)
-                        .font(.title2.bold())
+                        .font(Theme.Typography.title)
                         .accessibilityAddTraits(.isHeader)
                     Text(mismatch.message(server: session.environment.displayName))
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.Colors.secondaryLabel)
+                        .font(Theme.Typography.subheadline)
+                        .foregroundStyle(Theme.Colors.muted)
                 }
                 .multilineTextAlignment(.center)
 
                 Button(action: checkAgain) {
                     Group {
                         if isChecking {
-                            ProgressView().tint(.white)
+                            ProgressView().tint(Theme.Colors.onPrimary)
                         } else {
-                            Text("Check again").bold()
+                            Text("Check again")
                         }
                     }
-                    .frame(maxWidth: .infinity, minHeight: 28)
+                    .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(Theme.Colors.primarySurface)
-                .controlSize(.large)
+                .buttonStyle(.themed(isLarge: true))
                 .disabled(isChecking)
 
                 Button("Change server") { isShowingServerPicker = true }
@@ -62,7 +60,7 @@ struct VersionMismatchView: View {
             .frame(maxWidth: 420)
             .frame(maxWidth: .infinity)
         }
-        .background(Theme.Colors.background)
+        .background(Theme.Colors.shell)
         .sheet(isPresented: $isShowingServerPicker) {
             ServerPickerView(session: session)
         }
