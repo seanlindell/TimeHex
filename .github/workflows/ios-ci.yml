@@ -109,16 +109,17 @@ jobs:
 
       # Building and running the unit tests in one invocation; UI tests are
       # skipped in CI (slow and flaky on simulators without a host app cache).
-      # One simulator: left to itself, Xcode starts up to three and runs every
-      # test on the first, while the others slow a small runner down. The tests
-      # run side by side inside that one, and time out when it stalls.
+      # One test at a time: started all at once, the tests that use the network
+      # stub hold each other up for a minute or more on this small runner, and
+      # their own time limits run out. `pnpm ci:local` leaves this off, because
+      # it also makes Xcode test in the simulator itself instead of in a clone.
       - name: Build & run unit tests
         run: |
           set -o pipefail
           xcodebuild -project TimeHex.xcodeproj -scheme TimeHex \
             -destination 'platform=iOS Simulator,name=iPhone 17' \
             -skip-testing:TimeHexUITests \
-            -parallel-testing-worker-count 1 \
+            -parallel-testing-enabled NO \
             test | xcbeautify --renderer github-actions
 
       # The Mac app exists only to carry the Safari extension on macOS.

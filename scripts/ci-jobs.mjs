@@ -88,8 +88,10 @@ export const JOBS = [
 			},
 			{ name: "SwiftFormat (lint only)", run: "swiftformat --lint .", cwd: "ios" },
 			{
+				// ios-ci.yml adds `-parallel-testing-enabled NO` for GitHub's small runner. Not
+				// here: with it Xcode tests in the simulator itself, which may be in use.
 				name: "Build & run unit tests",
-				run: "xcodebuild -project TimeHex.xcodeproj -scheme TimeHex -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath DerivedData -skip-testing:TimeHexUITests -parallel-testing-worker-count 1 test | xcbeautify",
+				run: "xcodebuild -project TimeHex.xcodeproj -scheme TimeHex -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath DerivedData -skip-testing:TimeHexUITests test | xcbeautify",
 				cwd: "ios",
 			},
 			{
