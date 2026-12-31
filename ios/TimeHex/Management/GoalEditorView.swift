@@ -174,7 +174,7 @@ struct GoalEditorView: View {
     }
 
     private func rangeSection(_ range: Binding<GoalRange>) -> some View {
-        Section(range.wrappedValue.timeType.label) {
+        Section(heading: LocalizedStringKey(range.wrappedValue.timeType.label)) {
             DurationField(title: "Minimum", seconds: range.minimum)
             DurationField(title: "Maximum", seconds: range.maximum)
         }

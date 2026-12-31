@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.time.Instant
 import net.timehex.app.model.Bucket
 import net.timehex.app.model.CurrentFlow
 import net.timehex.app.model.Tag
@@ -82,33 +83,26 @@ fun CurrentFlowCard(
     val start = flow.startInstant
     if (flow.isRunning && start != null) {
         // The bucket at its largest: the same block as its chip and its tile.
-        Column(
-            Modifier.fillMaxWidth().bucketBlock(flow.timeBucketColor, 24.dp, 4.dp).padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(flow.timeBucketCode ?: "—", style = TimeHexType.hero, color = inkColor(flow.timeBucketColor), maxLines = 1, softWrap = false)
-                Text(flow.timeBucketName ?: "No bucket", style = MaterialTheme.typography.titleMedium, color = TimeHexTheme.colors.highlighted)
-                flow.description?.takeIf { it.isNotEmpty() }?.let {
-                    Text(
-                        it,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TimeHexTheme.colors.text,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+        BoxWithConstraints(Modifier.fillMaxWidth().bucketBlock(flow.timeBucketColor, 24.dp, 4.dp).padding(20.dp)) {
+            // Room for the time beside the bucket. On a phone on its side, that is
+            // also what keeps Stop above the navigation bar.
+            val wide = maxWidth / LocalDensity.current.fontScale >= 480.dp
+            Column(verticalArrangement = Arrangement.spacedBy(if (wide) 12.dp else 16.dp)) {
+                if (wide) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            RunningBucket(flow)
+                            TagRow(tags, canEdit, onEditTags)
+                        }
+                        Elapsed(start, boundary, Alignment.End)
+                    }
+                } else {
+                    RunningBucket(flow)
+                    Elapsed(start, boundary, Alignment.Start)
+                    TagRow(tags, canEdit, onEditTags)
                 }
+                RunningControls(canEdit, onStop, onSwitch, onAdjust, onSplit, onEditTags)
             }
-            Column {
-                ElapsedTimerText(start)
-                Text(
-                    "Started ${clockFormatter(boundary).format(start)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TimeHexTheme.colors.text,
-                )
-            }
-            TagRow(tags, canEdit, onEditTags)
-            RunningControls(canEdit, onStop, onSwitch, onAdjust, onSplit, onEditTags)
         }
     } else {
         Panel(contentPadding = PaddingValues(20.dp)) {
@@ -125,6 +119,25 @@ fun CurrentFlowCard(
             if (quickStartBuckets.isNotEmpty()) QuickStart(quickStartBuckets, canEdit, onQuickStart)
         }
     }
+}
+
+@Composable
+private fun RunningBucket(flow: CurrentFlow) = Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Text(flow.timeBucketCode ?: "—", style = TimeHexType.hero, color = inkColor(flow.timeBucketColor), maxLines = 1, softWrap = false)
+    Text(flow.timeBucketName ?: "No bucket", style = MaterialTheme.typography.titleMedium, color = TimeHexTheme.colors.highlighted)
+    flow.description?.takeIf { it.isNotEmpty() }?.let {
+        Text(it, style = MaterialTheme.typography.bodyMedium, color = TimeHexTheme.colors.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun Elapsed(start: Instant, boundary: DayBoundary, alignment: Alignment.Horizontal) = Column(horizontalAlignment = alignment) {
+    ElapsedTimerText(start)
+    Text(
+        "Started ${clockFormatter(boundary).format(start)}",
+        style = MaterialTheme.typography.bodySmall,
+        color = TimeHexTheme.colors.text,
+    )
 }
 
 /** The buckets used last, one tap from starting; the chips share the card's width. */

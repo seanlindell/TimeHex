@@ -34,6 +34,9 @@ struct CurrentFlowCard: View {
     var onEditTags: () -> Void
 
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     var body: some View {
         Group {
@@ -52,37 +55,60 @@ struct CurrentFlowCard: View {
 
     private func running(start: Date) -> some View {
         VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(flow.timeBucketCode ?? "—")
-                    .font(Theme.Typography.manrope(32, .heavy, relativeTo: .title))
-                    .tracking(-1.2)
-                    .foregroundStyle(Color.ink(flow.timeBucketColor))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-
-                Text(flow.timeBucketName ?? "No bucket")
-                    .font(Theme.Typography.headline)
-                    .foregroundStyle(Theme.Colors.highlighted)
-
-                if let description = flow.description, !description.isEmpty {
-                    Text(description)
-                        .font(Theme.Typography.subheadline)
-                        .foregroundStyle(Theme.Colors.text)
-                        .lineLimit(2)
+            if isWide {
+                HStack(alignment: .top, spacing: 24) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        bucket
+                        tagRow
+                    }
+                    Spacer(minLength: 0)
+                    elapsed(since: start, alignment: .trailing)
                 }
+            } else {
+                bucket
+                elapsed(since: start, alignment: .leading)
+                tagRow
             }
-
-            VStack(alignment: .leading, spacing: 0) {
-                ElapsedTimerText(start: start)
-
-                Text("Started \(ClockText.time(start, timeZone: timeZone, locale: locale))")
-                    .font(Theme.Typography.footnote)
-                    .foregroundStyle(Theme.Colors.muted)
-            }
-
-            tagRow
 
             runningControls
+        }
+    }
+
+    /// Room for the time beside the bucket. On a phone on its side, that is also
+    /// what keeps Stop above the tab bar.
+    private var isWide: Bool {
+        !typeSize.isAccessibilitySize && (horizontalSizeClass == .regular || verticalSizeClass == .compact)
+    }
+
+    private var bucket: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(flow.timeBucketCode ?? "—")
+                .font(Theme.Typography.manrope(32, .heavy, relativeTo: .title))
+                .tracking(-1.2)
+                .foregroundStyle(Color.ink(flow.timeBucketColor))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+
+            Text(flow.timeBucketName ?? "No bucket")
+                .font(Theme.Typography.headline)
+                .foregroundStyle(Theme.Colors.highlighted)
+
+            if let description = flow.description, !description.isEmpty {
+                Text(description)
+                    .font(Theme.Typography.subheadline)
+                    .foregroundStyle(Theme.Colors.text)
+                    .lineLimit(2)
+            }
+        }
+    }
+
+    private func elapsed(since start: Date, alignment: HorizontalAlignment) -> some View {
+        VStack(alignment: alignment, spacing: 0) {
+            ElapsedTimerText(start: start)
+
+            Text("Started \(ClockText.time(start, timeZone: timeZone, locale: locale))")
+                .font(Theme.Typography.footnote)
+                .foregroundStyle(Theme.Colors.muted)
         }
     }
 
