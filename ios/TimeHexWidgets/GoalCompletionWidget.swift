@@ -48,12 +48,12 @@ struct GoalCompletionWidgetView: View {
 
     private var small: some View {
         VStack(spacing: 8) {
-            smallCompletionRing
+            smallCompletionScore
             if entry.isFromCache {
                 StaleBadge(capturedAt: entry.snapshot.cacheDate(for: .goals), alignment: .center)
             } else {
                 Text(entry.snapshot.goals.isEmpty ? "No goals today" : "\(metGoals) of \(entry.snapshot.goals.count) goals met")
-                    .font(.caption2)
+                    .font(Theme.Typography.manrope(11, relativeTo: .caption2))
                     .foregroundStyle(Theme.Colors.muted)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
@@ -93,7 +93,7 @@ struct GoalCompletionWidgetView: View {
                     Spacer(minLength: 0)
 
                     if plan.usesBottomOverflowFooter, plan.overflowCount > 0 {
-                        overflowText(plan.overflowCount, font: .caption2.weight(.medium))
+                        overflowText(plan.overflowCount, font: Theme.Typography.manrope(11, relativeTo: .caption2))
                             .frame(maxWidth: .infinity, alignment: .trailing)
                             .padding(.top, 4)
                     }
@@ -107,7 +107,7 @@ struct GoalCompletionWidgetView: View {
         let goals = entry.snapshot.goals
         return HStack(spacing: 8) {
             HStack(spacing: 8) {
-                CompletionProgressRing(
+                CompletionHexagon(
                     percentage: entry.snapshot.displayPercentage,
                     lineWidth: 3.5,
                     isAccented: isAccented
@@ -115,7 +115,7 @@ struct GoalCompletionWidgetView: View {
                 .frame(width: 24, height: 24)
 
                 Text(percentageText)
-                    .font(.system(.headline, design: .rounded).weight(.bold))
+                    .font(Theme.Typography.manrope(17, .heavy, relativeTo: .headline))
                     .monospacedDigit()
                     .foregroundStyle(Theme.Colors.highlighted)
                     .lineLimit(1)
@@ -123,7 +123,7 @@ struct GoalCompletionWidgetView: View {
 
                 if !dynamicTypeSize.isAccessibilitySize {
                     Text(goals.isEmpty ? "No goals today" : "\(metGoals) of \(goals.count) met")
-                        .font(.caption)
+                        .font(Theme.Typography.caption)
                         .foregroundStyle(Theme.Colors.muted)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
@@ -141,12 +141,12 @@ struct GoalCompletionWidgetView: View {
                 // alongside a row: keep both indicators compact in the header.
                 VStack(alignment: .trailing, spacing: 1) {
                     StaleBadge(capturedAt: entry.snapshot.cacheDate(for: .goals), alignment: .trailing)
-                    overflowText(overflowCount, font: .caption2.weight(.medium))
+                    overflowText(overflowCount, font: Theme.Typography.manrope(11, relativeTo: .caption2))
                 }
             } else if entry.isFromCache {
                 StaleBadge(capturedAt: entry.snapshot.cacheDate(for: .goals), alignment: .trailing)
             } else if overflowCount > 0 {
-                overflowText(overflowCount, font: .caption2.weight(.medium))
+                overflowText(overflowCount, font: Theme.Typography.manrope(11, relativeTo: .caption2))
                     .layoutPriority(1)
             }
         }
@@ -184,7 +184,7 @@ struct GoalCompletionWidgetView: View {
                     Spacer(minLength: 0)
 
                     if plan.overflowCount > 0 {
-                        overflowText(plan.overflowCount, font: .caption.weight(.medium))
+                        overflowText(plan.overflowCount, font: Theme.Typography.caption)
                             .frame(maxWidth: .infinity, alignment: .trailing)
                             .padding(.top, 4)
                     }
@@ -198,7 +198,7 @@ struct GoalCompletionWidgetView: View {
         let goals = entry.snapshot.goals
         return HStack(spacing: 10) {
             HStack(spacing: 10) {
-                CompletionProgressRing(
+                CompletionHexagon(
                     percentage: entry.snapshot.displayPercentage,
                     lineWidth: 4.5,
                     isAccented: isAccented
@@ -207,13 +207,13 @@ struct GoalCompletionWidgetView: View {
 
                 VStack(alignment: .leading, spacing: 1) {
                     Text(percentageText)
-                        .font(.system(.title3, design: .rounded).weight(.bold))
+                        .font(Theme.Typography.manrope(20, .heavy, relativeTo: .title3))
                         .monospacedDigit()
                         .foregroundStyle(Theme.Colors.highlighted)
                         .lineLimit(1)
 
                     Text(goals.isEmpty ? "No goals today" : "\(metGoals) of \(goals.count) goals met")
-                        .font(.caption)
+                        .font(Theme.Typography.caption)
                         .foregroundStyle(Theme.Colors.muted)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
@@ -238,37 +238,37 @@ struct GoalCompletionWidgetView: View {
     }
 
     private var percentageText: String {
-        entry.snapshot.displayPercentage.map { "\(Int($0.rounded()))%" } ?? "—"
+        entry.snapshot.displayPercentage.map(ScoreText.short) ?? "—"
     }
 
     private var headerAccessibilityLabel: String {
         let goals = entry.snapshot.goals
-        let pct = entry.snapshot.displayPercentage.map { "\(Int($0.rounded())) percent" } ?? "unavailable"
+        let pct = entry.snapshot.displayPercentage.map(ScoreText.spoken) ?? "unavailable"
         let count = goals.isEmpty ? "no goals today" : "\(metGoals) of \(goals.count) goals met"
         return "Goal completion, \(pct), \(count)"
     }
 
-    /// Large headline ring for the small widget.
-    private var smallCompletionRing: some View {
+    /// Large headline score for the small widget.
+    private var smallCompletionScore: some View {
         let percentage = entry.snapshot.displayPercentage
 
         return ZStack {
-            CompletionProgressRing(
+            CompletionHexagon(
                 percentage: percentage,
                 lineWidth: 9,
                 isAccented: isAccented
             )
 
             Text(percentageText)
-                .font(.system(.title3, design: .rounded).weight(.bold))
-                .monospacedDigit()
+                .font(Theme.Typography.manrope(24, .heavy, relativeTo: .title2))
+                .foregroundStyle(Theme.Colors.highlighted)
                 .minimumScaleFactor(0.5)
                 .lineLimit(1)
-                .padding(12)
+                .padding(16)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("Goal completion"))
-        .accessibilityValue(Text(percentage.map { "\(Int($0.rounded())) percent" } ?? "Unavailable"))
+        .accessibilityValue(Text(percentage.map(ScoreText.spoken) ?? "Unavailable"))
     }
 
     private func emptyState(showIcon: Bool) -> some View {
@@ -279,7 +279,7 @@ struct GoalCompletionWidgetView: View {
                     .foregroundStyle(Theme.Colors.muted)
             }
             Text("No goals are active today.")
-                .font(.caption)
+                .font(Theme.Typography.caption)
                 .foregroundStyle(Theme.Colors.muted)
                 .multilineTextAlignment(.center)
         }

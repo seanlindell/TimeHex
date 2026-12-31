@@ -46,7 +46,8 @@ struct CurrentFlowWidgetView: View {
             HStack(spacing: 6) {
                 BucketDot(colorHex: flow.colorHex)
                 Text(flow.bucketName)
-                    .font(.subheadline.weight(.semibold))
+                    .font(Theme.Typography.headline)
+                    .foregroundStyle(Color.ink(flow.colorHex))
                     .lineLimit(1)
                 Spacer(minLength: 0)
             }
@@ -56,7 +57,7 @@ struct CurrentFlowWidgetView: View {
 
             if let description = flow.description, family != .systemSmall {
                 Text(description)
-                    .font(.caption)
+                    .font(Theme.Typography.caption)
                     .foregroundStyle(Theme.Colors.muted)
                     .lineLimit(1)
             }
@@ -66,10 +67,11 @@ struct CurrentFlowWidgetView: View {
             HStack(spacing: 8) {
                 Button(intent: StopFlowIntent()) {
                     Label("Stop", systemImage: "stop.fill")
-                        .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(Theme.Colors.error.opacity(0.18), in: .capsule)
+                        .font(Theme.Typography.captionStrong)
+                        .foregroundStyle(Theme.Colors.onError)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .background(Theme.Colors.error, in: .rect(cornerRadius: 10))
                 }
                 .buttonStyle(.plain)
                 .tint(Theme.Colors.error)
@@ -88,7 +90,7 @@ struct CurrentFlowWidgetView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 4) {
                 Text("Not tracking")
-                    .font(.subheadline.weight(.semibold))
+                    .font(Theme.Typography.subheadlineStrong)
                     .foregroundStyle(Theme.Colors.muted)
                 Spacer(minLength: 0)
                 if entry.isFromCache {
@@ -98,7 +100,7 @@ struct CurrentFlowWidgetView: View {
 
             if quickStart.isEmpty {
                 Text("Start a flow in the app to see your buckets here.")
-                    .font(.caption)
+                    .font(Theme.Typography.caption)
                     .foregroundStyle(Theme.Colors.muted)
             } else {
                 // Small fits two tiles without the names truncating to initials;

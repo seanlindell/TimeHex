@@ -53,7 +53,6 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
-import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.MutableStateFlow
 import net.timehex.app.BuildConfig
 import net.timehex.app.MainActivity
@@ -66,6 +65,7 @@ import net.timehex.app.notify.handOff
 import net.timehex.app.notify.toast
 import net.timehex.app.sync.TrackingSnapshot
 import net.timehex.app.ui.components.hexagonPath
+import net.timehex.app.ui.components.scoreText
 import net.timehex.app.ui.theme.Palette
 import net.timehex.app.ui.theme.ThemeColor
 import net.timehex.app.ui.theme.UserColor
@@ -360,4 +360,4 @@ internal fun scoreBitmap(percentage: Double?, night: Boolean, widthPx: Int = 240
     return bitmap
 }
 
-internal fun percentText(percentage: Double?) = percentage?.let { "${it.roundToInt()}%" } ?: "—"
+internal fun percentText(percentage: Double?) = percentage?.let { scoreText(it) } ?: "—"

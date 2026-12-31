@@ -6,29 +6,31 @@
 import SwiftUI
 import WidgetKit
 
-/// Circular progress indicator colored with the same completion gradient the
-/// web dashboard uses, adapting its track opacity for tinted Home Screens.
-struct CompletionProgressRing: View {
+/// The app's score: the hexagon's outline fills clockwise, in the score's color.
+/// Its track adapts for tinted Home Screens.
+struct CompletionHexagon: View {
     let percentage: Double?
     let lineWidth: CGFloat
     let isAccented: Bool
 
     var body: some View {
         ZStack {
-            Circle()
+            Hexagon()
                 .stroke(
-                    isAccented ? Color.primary.opacity(0.22) : Theme.Colors.border,
-                    lineWidth: lineWidth
+                    isAccented ? Color.primary.opacity(0.22) : Theme.Colors.inset,
+                    style: StrokeStyle(lineWidth: lineWidth, lineJoin: .round)
                 )
-            Circle()
-                .trim(from: 0, to: min(max((percentage ?? 0) / 100, 0), 1))
-                .stroke(
-                    CompletionGradient.color(for: percentage ?? 0),
-                    style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
-                )
-                .rotationEffect(.degrees(-90))
-                .widgetAccentable()
+            if let percentage, percentage > 0 {
+                Hexagon()
+                    .trim(from: 0, to: min(percentage / 100, 1))
+                    .stroke(
+                        CompletionGradient.color(for: percentage),
+                        style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round)
+                    )
+                    .widgetAccentable()
+            }
         }
+        .aspectRatio(100 / 106, contentMode: .fit)
     }
 }
 
@@ -44,15 +46,15 @@ struct MediumGoalCell: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 4) {
                 Text(goal.code)
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(Color.bucket(goal.colorHex))
+                    .font(Theme.Typography.manrope(11, .heavy, relativeTo: .caption2))
+                    .foregroundStyle(Color.ink(goal.colorHex))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                     .layoutPriority(1)
                     .widgetAccentable()
 
                 Text(goal.name)
-                    .font(.caption2.weight(.medium))
+                    .font(Theme.Typography.manrope(11, relativeTo: .caption2))
                     .foregroundStyle(Theme.Colors.highlighted)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -67,8 +69,8 @@ struct MediumGoalCell: View {
                 }
 
                 Text(GoalWidgetFormatting.trackedText(for: goal))
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(summary.tone == .over ? Theme.Colors.warning : Theme.Colors.muted)
+                    .font(Theme.Typography.manrope(11, relativeTo: .caption2).monospacedDigit())
+                    .foregroundStyle(summary.tone == .over ? Theme.Colors.error : Theme.Colors.muted)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                     .layoutPriority(2)
@@ -110,7 +112,7 @@ struct LargeGoalRow: View {
                     .widgetAccentable()
 
                 Text(goal.name)
-                    .font(.footnote.weight(.semibold))
+                    .font(Theme.Typography.footnoteStrong)
                     .foregroundStyle(Theme.Colors.highlighted)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -125,7 +127,7 @@ struct LargeGoalRow: View {
                 GoalProgressBar(goal: goal, height: 5, isAccented: isAccented)
 
                 Text(GoalWidgetFormatting.trackedAgainstTargetText(for: goal))
-                    .font(.caption.monospacedDigit())
+                    .font(Theme.Typography.caption.monospacedDigit())
                     .foregroundStyle(Theme.Colors.muted)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
@@ -141,14 +143,14 @@ struct LargeGoalRow: View {
                     .widgetAccentable()
 
                 Text(goal.name)
-                    .font(.footnote.weight(.semibold))
+                    .font(Theme.Typography.footnoteStrong)
                     .foregroundStyle(Theme.Colors.highlighted)
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
 
             Text(GoalWidgetFormatting.trackedAgainstTargetText(for: goal))
-                .font(.caption.monospacedDigit())
+                .font(Theme.Typography.caption.monospacedDigit())
                 .foregroundStyle(Theme.Colors.muted)
                 .lineLimit(1)
 
@@ -171,7 +173,7 @@ struct GoalStatusBadge: View {
                     .font(.caption2.weight(.bold))
             }
             Text(summary.text)
-                .font(.caption.weight(.medium))
+                .font(Theme.Typography.caption)
                 .monospacedDigit()
         }
         .foregroundStyle(goalStatusColor(for: summary.tone))
@@ -194,7 +196,7 @@ struct GoalProgressBar: View {
             let fillWidth = max(0, width * goal.barFraction)
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(isAccented ? Color.primary.opacity(0.22) : Theme.Colors.border)
+                    .fill(isAccented ? Color.primary.opacity(0.22) : Theme.Colors.inset)
 
                 if isAccented, let mark = goal.minimumMarkFraction, goal.barFraction >= mark {
                     // On tinted Home Screens both the fill and a tick render in
@@ -221,6 +223,7 @@ struct GoalProgressBar: View {
                 } else {
                     Capsule()
                         .fill(tint)
+                        .overlay(Capsule().strokeBorder(Theme.Colors.muted.opacity(isAccented ? 0 : 0.4), lineWidth: 0.5))
                         .frame(width: fillWidth)
                         .widgetAccentable()
                 }
@@ -239,20 +242,14 @@ struct GoalProgressBar: View {
     }
 
     private var tint: Color {
-        switch goal.status {
-        case .over: Theme.Colors.warning
-        case .fail: Theme.Colors.error
-        case .complete: Color(hex: goal.colorHex) ?? Theme.Colors.success
-        case .incomplete: Color(hex: goal.colorHex) ?? Theme.Colors.primary
-        }
+        Color.bucket(goal.colorHex)
     }
 }
 
 private func goalStatusColor(for tone: GoalWidgetFormatting.StatusTone) -> Color {
     switch tone {
-    case .met: Theme.Colors.success
-    case .over: Theme.Colors.warning
-    case .missed: Theme.Colors.error
+    case .met: Theme.Colors.primary
+    case .over, .missed: Theme.Colors.error
     case .inProgress: Theme.Colors.muted
     }
 }
