@@ -32,6 +32,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -184,13 +186,17 @@ private fun SignedInShell(model: SignedInModel, viewModel: MainViewModel) {
     Scaffold(
         bottomBar = {
             if (!nav.isShowingForm) {
+                val scale = LocalDensity.current.fontScale
                 NavigationBar {
                     Tab.entries.forEach { tab ->
                         NavigationBarItem(
                             selected = nav.tab == tab,
                             onClick = { nav.select(tab) },
                             icon = { Icon(tab.icon, contentDescription = null) },
-                            label = { Text(tab.label) },
+                            // One line at every text size: four labels have no room to grow further.
+                            label = {
+                                Text(tab.label, maxLines = 1, softWrap = false, fontSize = (12 * scale.coerceAtMost(1.4f) / scale).sp)
+                            },
                         )
                     }
                 }

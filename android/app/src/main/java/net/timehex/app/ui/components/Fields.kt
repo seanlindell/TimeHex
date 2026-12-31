@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -45,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -167,42 +169,47 @@ private val palette = listOf(
     "#06b6d4", "#0ea5e9", "#3b82f6", "#6366f1", "#8b5cf6", "#a855f7", "#d946ef", "#ec4899",
 )
 
-/** A swatch palette, a hex field and Random: the Android stand-in for the iOS colour wheel. */
+/** A swatch palette, a hex field and Random: the Android stand-in for the iOS colour wheel. Random goes below where the hex would not fit. */
 @Composable
 fun ColorField(colorHex: String, onChange: (String) -> Unit) {
     var text by remember(colorHex) { mutableStateOf(colorHex) }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(
-                Modifier.size(36.dp)
-                    .background(bucketColor(colorHex), CircleShape)
-                    .border(1.dp, TimeHexTheme.colors.muted.copy(alpha = 0.4f), CircleShape)
-                    .semantics { contentDescription = "Colour $colorHex" },
-            )
-            OutlinedTextField(
-                value = text,
-                onValueChange = {
-                    text = it.trim()
-                    if (HexColor.isWritable(text)) onChange(text.lowercase().let { v -> if (v.startsWith("#")) v else "#$v" })
-                },
-                label = { Text("Colour") },
-                singleLine = true,
-                isError = !HexColor.isWritable(text),
-                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
-                modifier = Modifier.weight(1f),
-            )
-            OutlinedButton(onClick = { onChange(HexColor.random()) }) { Text("Random") }
-        }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            palette.forEach { swatch ->
-                val selected = swatch.equals(colorHex, ignoreCase = true)
+    val random = @Composable { OutlinedButton(onClick = { onChange(HexColor.random()) }) { Text("Random") } }
+    BoxWithConstraints {
+        val fits = maxWidth / LocalDensity.current.fontScale >= 270.dp
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(
-                    Modifier.size(32.dp)
-                        .background(Color(HexColor.parse(swatch)!!), CircleShape)
-                        .then(if (selected) Modifier.border(3.dp, TimeHexTheme.colors.highlighted, CircleShape) else Modifier)
-                        .clickable(role = Role.RadioButton) { onChange(swatch) }
-                        .semantics { contentDescription = "Colour $swatch" },
+                    Modifier.size(36.dp)
+                        .background(bucketColor(colorHex), CircleShape)
+                        .border(1.dp, TimeHexTheme.colors.muted.copy(alpha = 0.4f), CircleShape)
+                        .semantics { contentDescription = "Color $colorHex" },
                 )
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = {
+                        text = it.trim()
+                        if (HexColor.isWritable(text)) onChange(text.lowercase().let { v -> if (v.startsWith("#")) v else "#$v" })
+                    },
+                    label = { Text("Color") },
+                    singleLine = true,
+                    isError = !HexColor.isWritable(text),
+                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+                    modifier = Modifier.weight(1f),
+                )
+                if (fits) random()
+            }
+            if (!fits) random()
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                palette.forEach { swatch ->
+                    val selected = swatch.equals(colorHex, ignoreCase = true)
+                    Box(
+                        Modifier.size(32.dp)
+                            .background(Color(HexColor.parse(swatch)!!), CircleShape)
+                            .then(if (selected) Modifier.border(3.dp, TimeHexTheme.colors.highlighted, CircleShape) else Modifier)
+                            .clickable(role = Role.RadioButton) { onChange(swatch) }
+                            .semantics { contentDescription = "Color $swatch" },
+                    )
+                }
             }
         }
     }
@@ -409,7 +416,7 @@ fun CatalogRow(
     ) {
         chip()
         Column(Modifier.weight(1f)) {
-            Text(name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             detail?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         trailing()

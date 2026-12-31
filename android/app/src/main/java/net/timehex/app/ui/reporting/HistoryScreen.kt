@@ -44,10 +44,10 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.launch
-import net.timehex.app.format.CompletionGradient
 import net.timehex.app.ui.SignedInModel
 import net.timehex.app.ui.components.Panel
 import net.timehex.app.ui.components.StatusBanner
+import net.timehex.app.ui.components.scoreText
 import net.timehex.app.ui.nav.Navigator
 import net.timehex.app.ui.nav.Screen
 import net.timehex.app.ui.theme.TimeHexTheme
@@ -134,7 +134,7 @@ class HistoryScreen(private val model: SignedInModel) : Screen() {
                 )
                 Text(
                     when {
-                        average != null -> "Average completion ${CompletionGradient.text(average)}"
+                        average != null -> "Average completion ${scoreText(average)}"
                         isLoading -> "Loading…"
                         else -> "No goal data this month"
                     },

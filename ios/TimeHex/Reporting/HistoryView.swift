@@ -125,7 +125,7 @@ struct HistoryView: View {
     private var averageLine: some View {
         Group {
             if let average = store.averagePercentage {
-                Text("\(Text(CompletionGradient.text(average)).foregroundStyle(Theme.Colors.highlighted).bold()) average completion")
+                Text("\(Text(ScoreText.short(average)).foregroundStyle(Theme.Colors.highlighted).bold()) average completion")
             } else {
                 Text(store.isLoading ? "Loading…" : " ")
             }

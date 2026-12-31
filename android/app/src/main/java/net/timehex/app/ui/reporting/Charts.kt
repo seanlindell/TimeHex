@@ -146,6 +146,8 @@ private fun CalendarDayCell(
                 else -> " "
             },
             style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+            // "100%" in a seventh of a phone's width has no room to grow further.
+            fontSize = (12 * scale.coerceAtMost(1.35f) / scale).sp,
             fontWeight = FontWeight.SemiBold,
             color = colors.muted,
             maxLines = 1,
