@@ -105,7 +105,7 @@ struct SignupView: View {
     private var fields: some View {
         VStack(alignment: .leading, spacing: 14) {
             labeledField("Name") {
-                TextField("Name", text: $username)
+                TextField("Name", text: $username, prompt: Text(verbatim: ""))
                     .textContentType(.name)
                     .focused($focusedField, equals: .username)
                     .submitLabel(.next)
@@ -113,7 +113,7 @@ struct SignupView: View {
             }
 
             labeledField("Email") {
-                TextField("Email", text: $email)
+                TextField("Email", text: $email, prompt: Text(verbatim: "you@example.com"))
                     .textContentType(.emailAddress)
                     .keyboardType(.emailAddress)
                     .textInputAutocapitalization(.never)
@@ -124,7 +124,7 @@ struct SignupView: View {
             }
 
             labeledField("Password") {
-                SecureField("Password", text: $password)
+                SecureField("Password", text: $password, prompt: Text(verbatim: ""))
                     .textContentType(.newPassword)
                     .focused($focusedField, equals: .password)
                     .submitLabel(.next)
@@ -132,7 +132,7 @@ struct SignupView: View {
             }
 
             labeledField("Confirm password") {
-                SecureField("Confirm password", text: $passwordConfirmation)
+                SecureField("Confirm password", text: $passwordConfirmation, prompt: Text(verbatim: ""))
                     .textContentType(.newPassword)
                     .focused($focusedField, equals: .passwordConfirmation)
                     .submitLabel(.go)
