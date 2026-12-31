@@ -179,24 +179,35 @@ private fun CalendarDayCell(
     }
 }
 
-private data class HourSlot(val hour: Int, val day: Int)
+/** An hour of the chart; without a day it is the whole week's. */
+private data class HourSlot(val hour: Int, val day: Int? = null)
 
 /**
  * Which bucket ran most in each hour, for the month or split by weekday.
  *
- * The whole week's column has room to name its buckets. Split by day it has
- * none, so a tapped hour is named under its row.
+ * A tapped hour is named in a line under its row, with full-size buttons to
+ * the hours and days beside it.
  */
 @Composable
 fun HourlyHeatmapGrid(heatmap: HourlyHeatmap) {
     var splitByDay by remember { mutableStateOf(false) }
     var selection by remember { mutableStateOf<HourSlot?>(null) }
+    // The row that line is under. It stays put while its buttons are used, so they don't move away from the finger.
+    var detailHour by remember { mutableStateOf<Int?>(null) }
+    fun select(slot: HourSlot?) {
+        selection = slot
+        detailHour = slot?.hour
+    }
     val is24Hour = LocalIs24HourClock.current
     val locale = LocalConfiguration.current.locales[0]
     // Grows with the text in it, and is never under WCAG's 24.
     val rowHeight = 24.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+    fun whenText(slot: HourSlot) = listOfNotNull(slot.day?.let { weekdayName(it, locale) }, ClockText.hour(slot.hour, is24Hour)).joinToString(" ")
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SwitchRow("Split by day", splitByDay, { splitByDay = it })
+        SwitchRow("Split by day", splitByDay, {
+            splitByDay = it
+            select(null)
+        })
         if (!heatmap.hasData) {
             Text(
                 "No time tracked in this month.",
@@ -223,58 +234,36 @@ fun HourlyHeatmapGrid(heatmap: HourlyHeatmap) {
                 }
             }
             for (hour in 0 until 24) {
-                val hourLabel = ClockText.hour(hour, is24Hour)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        hourLabel,
+                        ClockText.hour(hour, is24Hour),
                         style = MaterialTheme.typography.labelSmall,
                         color = TimeHexTheme.colors.muted,
                         textAlign = TextAlign.End,
                         maxLines = 1,
                         modifier = Modifier.width(HOUR_GUTTER).padding(end = 6.dp).clearAndSetSemantics { },
                     )
-                    if (splitByDay) {
-                        repeat(7) { day ->
-                            val slot = HourSlot(hour, day)
-                            val bucket = heatmap.bucket(hour, day)
-                            val selected = selection == slot
-                            HourCell(
-                                bucket,
-                                Modifier
-                                    .weight(1f)
-                                    .height(rowHeight)
-                                    .selectable(selected = selected, role = Role.Button) { selection = if (selected) null else slot }
-                                    .semantics {
-                                        contentDescription = "${weekdayName(day, locale)} $hourLabel: ${bucket?.name ?: "nothing tracked"}"
-                                    },
-                                selected,
-                            )
-                        }
-                    } else {
-                        val bucket = heatmap.bucket(hour)
-                        // Written once for a run of hours the bucket holds.
-                        val continues = bucket != null && hour > 0 && heatmap.bucket(hour - 1) == bucket
+                    (if (splitByDay) (0..6).map { HourSlot(hour, it) } else listOf(HourSlot(hour))).forEach { slot ->
+                        val bucket = heatmap.bucket(hour, slot.day)
+                        val selected = selection == slot
+                        // The whole week's hour has room for the name, written once for a run of hours the bucket holds.
+                        val named = bucket != null && slot.day == null && (hour == 0 || heatmap.bucket(hour - 1) != bucket)
                         HourCell(
                             bucket,
-                            Modifier.weight(1f).height(rowHeight).clearAndSetSemantics {
-                                contentDescription = "$hourLabel: ${bucket?.name ?: "nothing tracked"}"
-                            },
-                        ) {
-                            if (bucket != null && !continues) {
-                                Text(
-                                    bucket.name,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = UserColor.inkOn(bucketColor(bucket.color)),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 8.dp),
-                                )
-                            }
-                        }
+                            named,
+                            selected,
+                            Modifier
+                                .weight(1f)
+                                .height(rowHeight)
+                                .selectable(selected = selected, role = Role.Button) { select(if (selected) null else slot) }
+                                .clearAndSetSemantics {
+                                    contentDescription = "${whenText(slot)}: ${bucket?.name ?: "nothing tracked"}"
+                                },
+                        )
                     }
                 }
-                selection?.takeIf { splitByDay && it.hour == hour }?.let { slot ->
-                    HourDetail(heatmap.bucket(slot.hour, slot.day), slot, hourLabel, locale) { selection = it }
+                selection?.takeIf { detailHour == hour }?.let { slot ->
+                    HourDetail(heatmap.bucket(slot.hour, slot.day), slot, locale, is24Hour, ::whenText) { selection = it }
                 }
             }
         }
@@ -292,7 +281,7 @@ fun HourlyHeatmapGrid(heatmap: HourlyHeatmap) {
 private val HOUR_GUTTER = 52.dp
 
 @Composable
-private fun HourCell(bucket: HeatmapBucket?, modifier: Modifier, selected: Boolean = false, content: @Composable () -> Unit = {}) {
+private fun HourCell(bucket: HeatmapBucket?, named: Boolean, selected: Boolean, modifier: Modifier) {
     val shape = RoundedCornerShape(4.dp)
     val colors = TimeHexTheme.colors
     // White on a white panel needs an edge; for most colours it is the colour itself.
@@ -303,42 +292,81 @@ private fun HourCell(bucket: HeatmapBucket?, modifier: Modifier, selected: Boole
             .background(bucket?.let { bucketColor(it.color) } ?: colors.inset.copy(alpha = 0.5f), shape)
             .border(if (selected) 2.dp else 1.dp, edge, shape),
         contentAlignment = Alignment.CenterStart,
-    ) { content() }
-}
-
-/** What the tapped hour holds, with full-size buttons to the days beside it: a cell is as small as a seventh of the width makes it. */
-@Composable
-private fun HourDetail(bucket: HeatmapBucket?, slot: HourSlot, hourLabel: String, locale: Locale, onSelect: (HourSlot) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 4.dp).background(TimeHexTheme.colors.shell, RoundedCornerShape(10.dp)),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        DayStep(Icons.AutoMirrored.Filled.KeyboardArrowLeft, slot.day - 1, locale) { onSelect(slot.copy(day = it)) }
-        Column(
-            Modifier.weight(1f).padding(vertical = 6.dp).semantics(mergeDescendants = true) { },
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                bucket?.let { ColorDot(it.color) }
-                Text(bucket?.name ?: "Nothing tracked", style = MaterialTheme.typography.labelLarge, color = TimeHexTheme.colors.highlighted)
-            }
+        if (bucket != null && named) {
             Text(
-                "${weekdayName(slot.day, locale)}, $hourLabel",
+                bucket.name,
                 style = MaterialTheme.typography.labelSmall,
-                color = TimeHexTheme.colors.muted,
+                color = UserColor.inkOn(bucketColor(bucket.color)),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 8.dp),
             )
         }
-        DayStep(Icons.AutoMirrored.Filled.KeyboardArrowRight, slot.day + 1, locale) { onSelect(slot.copy(day = it)) }
+    }
+}
+
+/** What the tapped hour holds. A cell is as small as a seventh of the width makes it, so the buttons here reach every other one at full size. */
+@Composable
+private fun HourDetail(
+    bucket: HeatmapBucket?,
+    slot: HourSlot,
+    locale: Locale,
+    is24Hour: Boolean,
+    whenText: (HourSlot) -> String,
+    onSelect: (HourSlot) -> Unit,
+) {
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 4.dp).background(TimeHexTheme.colors.shell, RoundedCornerShape(10.dp)),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Row(
+            Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp).clearAndSetSemantics {
+                contentDescription = "${whenText(slot)}: ${bucket?.name ?: "nothing tracked"}"
+            },
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            bucket?.let { ColorDot(it.color) }
+            Text(bucket?.name ?: "Nothing tracked", style = MaterialTheme.typography.labelLarge, color = TimeHexTheme.colors.highlighted)
+        }
+        FlowRow(horizontalArrangement = Arrangement.Center) {
+            slot.day?.let { day ->
+                Stepper(weekdayName(day, locale), slot.copy(day = day - 1).takeIf { day > 0 }, slot.copy(day = day + 1).takeIf { day < 6 }, whenText, onSelect)
+            }
+            Stepper(
+                ClockText.hour(slot.hour, is24Hour),
+                slot.copy(hour = slot.hour - 1).takeIf { slot.hour > 0 },
+                slot.copy(hour = slot.hour + 1).takeIf { slot.hour < 23 },
+                whenText,
+                onSelect,
+            )
+        }
     }
 }
 
 @Composable
-private fun DayStep(icon: ImageVector, day: Int, locale: Locale, onClick: (Int) -> Unit) {
-    if (day !in 0..6) {
+private fun Stepper(title: String, previous: HourSlot?, next: HourSlot?, whenText: (HourSlot) -> String, onSelect: (HourSlot) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Step(Icons.AutoMirrored.Filled.KeyboardArrowLeft, previous, whenText, onSelect)
+        Text(
+            title,
+            style = MaterialTheme.typography.labelSmall,
+            color = TimeHexTheme.colors.muted,
+            maxLines = 1,
+            modifier = Modifier.clearAndSetSemantics { },
+        )
+        Step(Icons.AutoMirrored.Filled.KeyboardArrowRight, next, whenText, onSelect)
+    }
+}
+
+@Composable
+private fun Step(icon: ImageVector, slot: HourSlot?, whenText: (HourSlot) -> String, onSelect: (HourSlot) -> Unit) {
+    if (slot == null) {
         Box(Modifier.size(48.dp))
         return
     }
-    IconButton(onClick = { onClick(day) }) {
-        Icon(icon, contentDescription = weekdayName(day, locale), tint = MaterialTheme.colorScheme.primary)
+    IconButton(onClick = { onSelect(slot) }) {
+        Icon(icon, contentDescription = whenText(slot), tint = MaterialTheme.colorScheme.primary)
     }
 }

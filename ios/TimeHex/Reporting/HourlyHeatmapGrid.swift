@@ -14,24 +14,34 @@ struct HourlyHeatmapGrid: View {
     let heatmap: HourlyHeatmap
     @Environment(\.locale) private var locale
     @State private var splitByDay = false
-    /// The hour that was tapped in the split view. Its bucket is named under its
-    /// row, since a phone has no hover and the cells have no room for a name.
+    /// The hour that was tapped. A phone has no hover, so its bucket is named in
+    /// a line under the row, with full-size buttons to the hours and days beside it.
     @State private var selection: Slot?
+    /// The row that line is under. It stays put while the buttons are used, so
+    /// they don't move away from the finger.
+    @State private var detailHour: Int?
     @ScaledMetric(relativeTo: .caption) private var rowHeight: CGFloat = 24
 
     private struct Slot: Hashable {
         var hour: Int
-        var day: Int
+        /// Nil is the whole week.
+        var day: Int?
     }
 
-    private var columnCount: Int {
-        splitByDay ? 7 : 1
+    private func select(_ slot: Slot?) {
+        selection = slot
+        detailHour = slot?.hour
+    }
+
+    private func bucket(_ slot: Slot) -> HeatmapBucket? {
+        heatmap.bucket(hour: slot.hour, dayIndex: slot.day)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Toggle("Split by day", isOn: $splitByDay)
                 .font(Theme.Typography.subheadline)
+                .onChange(of: splitByDay) { _, _ in select(nil) }
 
             if !heatmap.hasData {
                 Text("No time tracked in this month.")
@@ -51,7 +61,7 @@ struct HourlyHeatmapGrid: View {
             if splitByDay {
                 HStack(spacing: 0) {
                     hourGutter(Text(""))
-                    ForEach(0 ..< columnCount, id: \.self) { column in
+                    ForEach(0 ..< 7, id: \.self) { column in
                         Text(HeatmapWeekday.initial(column, locale: locale))
                             .font(Theme.Typography.captionStrong)
                             .foregroundStyle(Theme.Colors.muted)
@@ -67,12 +77,12 @@ struct HourlyHeatmapGrid: View {
                         .accessibilityHidden(true)
 
                     if splitByDay {
-                        ForEach(0 ..< columnCount, id: \.self) { dayCell(Slot(hour: hour, day: $0)) }
+                        ForEach(0 ..< 7, id: \.self) { cell(Slot(hour: hour, day: $0)) }
                     } else {
-                        weekBar(hour: hour)
+                        cell(Slot(hour: hour))
                     }
                 }
-                if splitByDay, let selection, selection.hour == hour {
+                if let selection, detailHour == hour {
                     detail(of: selection)
                 }
             }
@@ -89,34 +99,14 @@ struct HourlyHeatmapGrid: View {
             .padding(.trailing, 6)
     }
 
-    /// The whole week's hour has room for the bucket's name, written once for a
-    /// run of hours it holds.
-    private func weekBar(hour: Int) -> some View {
-        let bucket = heatmap.bucket(hour: hour)
-        let continues = hour > 0 && bucket != nil && heatmap.bucket(hour: hour - 1) == bucket
-
-        return fill(bucket)
-            .overlay(alignment: .leading) {
-                if let bucket, !continues {
-                    Text(bucket.name)
-                        .font(Theme.Typography.captionStrong)
-                        .foregroundStyle(Color.inkOn(bucket.color))
-                        .lineLimit(1)
-                        .padding(.horizontal, 8)
-                }
-            }
-            .frame(height: rowHeight)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(description(hour: hour, day: nil)))
-    }
-
-    private func dayCell(_ slot: Slot) -> some View {
+    private func cell(_ slot: Slot) -> some View {
         let isSelected = selection == slot
 
         return Button {
-            selection = isSelected ? nil : slot
+            select(isSelected ? nil : slot)
         } label: {
-            fill(heatmap.bucket(hour: slot.hour, dayIndex: slot.day))
+            fill(bucket(slot))
+                .overlay(alignment: .leading) { name(in: slot) }
                 .overlay {
                     if isSelected {
                         RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.Colors.highlighted, lineWidth: 2)
@@ -126,8 +116,21 @@ struct HourlyHeatmapGrid: View {
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text(description(hour: slot.hour, day: slot.day)))
+        .accessibilityLabel(Text("\(when(slot)): \(bucket(slot)?.name ?? "nothing tracked")"))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    /// The whole week's hour has room for the bucket's name, written once for a
+    /// run of hours it holds.
+    @ViewBuilder
+    private func name(in slot: Slot) -> some View {
+        if slot.day == nil, let bucket = bucket(slot), slot.hour == 0 || heatmap.bucket(hour: slot.hour - 1) != bucket {
+            Text(bucket.name)
+                .font(Theme.Typography.captionStrong)
+                .foregroundStyle(Color.inkOn(bucket.color))
+                .lineLimit(1)
+                .padding(.horizontal, 8)
+        }
     }
 
     private func fill(_ bucket: HeatmapBucket?) -> some View {
@@ -138,40 +141,64 @@ struct HourlyHeatmapGrid: View {
             .padding(1)
     }
 
-    /// What the tapped hour holds, with full-size buttons to the days beside it:
-    /// a cell is as small as a seventh of the width makes it.
+    /// What the tapped hour holds. A cell is as small as a seventh of the width
+    /// makes it, so the buttons here reach every other one at full size.
     private func detail(of slot: Slot) -> some View {
-        let bucket = heatmap.bucket(hour: slot.hour, dayIndex: slot.day)
-
-        return HStack(spacing: 0) {
-            dayStep("chevron.left", to: slot.day - 1, hour: slot.hour)
-            VStack(spacing: 1) {
-                HStack(spacing: 6) {
-                    if let bucket {
-                        swatch(bucket.color, size: 10)
-                    }
-                    Text(bucket?.name ?? "Nothing tracked")
-                        .font(Theme.Typography.footnoteStrong)
-                        .foregroundStyle(Theme.Colors.highlighted)
+        VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                if let bucket = bucket(slot) {
+                    swatch(bucket.color, size: 10)
                 }
-                Text("\(HeatmapWeekday.name(slot.day, locale: locale)), \(ClockText.hour(slot.hour, locale: locale))")
-                    .font(Theme.Typography.caption)
-                    .foregroundStyle(Theme.Colors.muted)
+                Text(bucket(slot)?.name ?? "Nothing tracked")
+                    .font(Theme.Typography.footnoteStrong)
+                    .foregroundStyle(Theme.Colors.highlighted)
             }
-            .frame(maxWidth: .infinity)
+            .padding(.top, 10)
+            .padding(.horizontal, 12)
             .accessibilityElement(children: .combine)
-            dayStep("chevron.right", to: slot.day + 1, hour: slot.hour)
+            .accessibilityLabel(Text("\(when(slot)): \(bucket(slot)?.name ?? "nothing tracked")"))
+
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 0) { steppers(slot) }
+                VStack(spacing: 0) { steppers(slot) }
+            }
         }
-        .padding(.vertical, 2)
+        .frame(maxWidth: .infinity)
         .background(Theme.Colors.shell, in: .rect(cornerRadius: 10))
         .padding(.vertical, 4)
     }
 
     @ViewBuilder
-    private func dayStep(_ symbol: String, to day: Int, hour: Int) -> some View {
-        let exists = (0 ..< 7).contains(day)
+    private func steppers(_ slot: Slot) -> some View {
+        if let day = slot.day {
+            stepper(
+                HeatmapWeekday.name(day, locale: locale),
+                previous: day > 0 ? Slot(hour: slot.hour, day: day - 1) : nil,
+                next: day < 6 ? Slot(hour: slot.hour, day: day + 1) : nil
+            )
+        }
+        stepper(
+            ClockText.hour(slot.hour, locale: locale),
+            previous: slot.hour > 0 ? Slot(hour: slot.hour - 1, day: slot.day) : nil,
+            next: slot.hour < 23 ? Slot(hour: slot.hour + 1, day: slot.day) : nil
+        )
+    }
+
+    private func stepper(_ title: String, previous: Slot?, next: Slot?) -> some View {
+        HStack(spacing: 0) {
+            step("chevron.left", to: previous)
+            Text(title)
+                .font(Theme.Typography.caption)
+                .foregroundStyle(Theme.Colors.muted)
+                .lineLimit(1)
+                .accessibilityHidden(true)
+            step("chevron.right", to: next)
+        }
+    }
+
+    private func step(_ symbol: String, to slot: Slot?) -> some View {
         Button {
-            selection = Slot(hour: hour, day: day)
+            selection = slot
         } label: {
             Image(systemName: symbol)
                 .font(Theme.Typography.footnoteStrong)
@@ -180,10 +207,10 @@ struct HourlyHeatmapGrid: View {
         }
         .buttonStyle(.plain)
         .foregroundStyle(Theme.Colors.primary)
-        .opacity(exists ? 1 : 0)
-        .disabled(!exists)
-        .accessibilityHidden(!exists)
-        .accessibilityLabel(Text(exists ? HeatmapWeekday.name(day, locale: locale) : ""))
+        .opacity(slot == nil ? 0 : 1)
+        .disabled(slot == nil)
+        .accessibilityHidden(slot == nil)
+        .accessibilityLabel(Text(slot.map(when) ?? ""))
     }
 
     private func swatch(_ hex: String, size: CGFloat) -> some View {
@@ -207,9 +234,9 @@ struct HourlyHeatmapGrid: View {
         }
     }
 
-    private func description(hour: Int, day: Int?) -> String {
-        let when = day.map { "\(HeatmapWeekday.name($0, locale: locale)) " } ?? ""
-        return "\(when)\(ClockText.hour(hour, locale: locale)): \(heatmap.bucket(hour: hour, dayIndex: day)?.name ?? "nothing tracked")"
+    private func when(_ slot: Slot) -> String {
+        let hour = ClockText.hour(slot.hour, locale: locale)
+        return slot.day.map { "\(HeatmapWeekday.name($0, locale: locale)) \(hour)" } ?? hour
     }
 }
 

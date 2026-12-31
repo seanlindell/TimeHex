@@ -38,6 +38,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -87,8 +89,11 @@ class HistoryScreen(private val model: SignedInModel) : Screen() {
                 },
                 modifier = Modifier.fillMaxSize().padding(padding),
             ) {
+                // Seven days of 48dp and the panel's own padding leave a 360dp phone 8dp on each side.
+                val width = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+                val side = if (width < 376.dp) 8.dp else 16.dp
                 Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = side).padding(bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     StatusBanner(store.isOffline, store.hasLoaded, store.loadError) { scope.launch { store.load() } }
