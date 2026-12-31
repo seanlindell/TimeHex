@@ -27,45 +27,60 @@ struct GoalRow: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        Group {
+        VStack(alignment: .leading, spacing: typeSize.isAccessibilitySize ? 10 : 8) {
             if typeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: 10) {
-                    BucketChip(code: code, colorHex: colorHex, size: .compact)
-                    nameText
-                    stateLabel
-                    bar.padding(.vertical, 4)
-                    amount
-                    reason
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                accessibilityHeader
             } else {
-                HStack(spacing: 12) {
-                    ChipColumn(code: code, colorHex: colorHex)
-                    VStack(alignment: .leading, spacing: 7) {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            nameText
-                            Spacer(minLength: 4)
-                            stateLabel.fixedSize()
-                        }
-                        ViewThatFits(in: .horizontal) {
-                            HStack(spacing: 12) {
-                                bar.frame(minWidth: 70)
-                                amount.fixedSize()
-                            }
-                            VStack(alignment: .leading, spacing: 8) {
-                                bar
-                                amount
-                            }
-                        }
-                        reason
-                    }
-                }
+                standardHeader
             }
+
+            barAndAmount
+            reason
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 6)
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(spoken))
+    }
+
+    private var standardHeader: some View {
+        HStack(alignment: .center, spacing: 10) {
+            BucketChip(code: code, colorHex: colorHex, size: .compact)
+            nameText
+            Spacer(minLength: 6)
+            stateLabel.fixedSize()
+        }
+    }
+
+    private var accessibilityHeader: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: 8) {
+                    BucketChip(code: code, colorHex: colorHex, size: .compact)
+                    Spacer(minLength: 6)
+                    stateLabel.fixedSize()
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    BucketChip(code: code, colorHex: colorHex, size: .compact)
+                    stateLabel
+                }
+            }
+            nameText
+        }
+    }
+
+    private var barAndAmount: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 12) {
+                bar.frame(minWidth: 96)
+                amount.fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                bar
+                amount
+            }
+        }
     }
 
     private var nameText: some View {
@@ -96,7 +111,7 @@ struct GoalRow: View {
 
     private var bar: some View {
         let layout = GoalBarLayout(duration: duration, minimum: minimum, maximum: maximum)
-        return UserColorBar(colorHex: colorHex, fraction: layout.fill, marks: layout.marks)
+        return GoalProgressBar(colorHex: colorHex, fraction: layout.fill, marks: layout.marks)
     }
 
     private var amount: some View {
@@ -131,6 +146,45 @@ struct GoalRow: View {
             parts.append(asteriskReason)
         }
         return parts.joined(separator: ", ")
+    }
+}
+
+/// Horizontal progress bar with fixed 8pt track/fill thickness whether or not
+/// 16pt target marks are present.
+private struct GoalProgressBar: View {
+    let colorHex: String?
+    let fraction: Double
+    let marks: [Double]
+
+    private let trackHeight: CGFloat = 8
+    private let markHeight: CGFloat = 16
+
+    var body: some View {
+        GeometryReader { geometry in
+            let width = geometry.size.width
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Theme.Colors.inset)
+                    .frame(height: trackHeight)
+
+                if fraction > 0 {
+                    Capsule()
+                        .fill(Color.bucket(colorHex))
+                        .overlay(Capsule().strokeBorder(Theme.Colors.muted.opacity(0.4), lineWidth: 1))
+                        .frame(width: min(width, max(trackHeight, width * min(fraction, 1))), height: trackHeight)
+                }
+
+                ForEach(marks, id: \.self) { mark in
+                    Capsule()
+                        .fill(Theme.Colors.highlighted)
+                        .frame(width: 2, height: markHeight)
+                        .offset(x: min(max(0, width * mark - 1), max(0, width - 2)))
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        }
+        .frame(height: markHeight)
+        .accessibilityHidden(true)
     }
 }
 
