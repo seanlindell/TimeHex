@@ -149,15 +149,51 @@ nonisolated struct RefreshFlowIntent: LiveActivityIntent {
 /// The two things every flow intent has to do the same way: get a client, and
 /// turn a domain failure into something Siri can say out loud.
 nonisolated enum FlowIntentSupport {
+    /// The longest description the server stores, in Unicode code points
+    /// (`VARCHAR_MAX_LENGTH` in `shared/utils/inputValidation.ts`).
+    static let descriptionLimit = 255
+
     /// The body both start intents share.
-    static func start(bucketId: Int, bucketName: String) async throws -> some IntentResult & ProvidesDialog {
-        let client = try client()
-        try await check(speakable { try await client.startFlow(bucketId: bucketId) })
-
-        BucketRecents().record(bucketId)
-        await TrackingSync.refresh(client: client)
-
+    static func start(
+        bucketId: Int,
+        bucketName: String,
+        description: String? = nil,
+        tagIds: [Int] = []
+    ) async throws -> some IntentResult & ProvidesDialog {
+        try await start(client: client(), bucketId: bucketId, description: description, tagIds: tagIds)
         return .result(dialog: "Tracking \(bucketName).")
+    }
+
+    /// `start` with its collaborators passed in so it can be tested.
+    static func start(
+        client: APIClient,
+        bucketId: Int,
+        description: String? = nil,
+        tagIds: [Int] = [],
+        recents: BucketRecents = BucketRecents(),
+        snapshots: TrackingSnapshotStore = TrackingSnapshotStore()
+    ) async throws {
+        let description = try normalizedDescription(description)
+        try await check(speakable(store: snapshots) {
+            try await client.startFlow(bucketId: bucketId, description: description, tagIds: tagIds)
+        })
+
+        recents.record(bucketId)
+        await TrackingSync.refresh(client: client, store: snapshots)
+    }
+
+    /// Text handed over by another Shortcuts action often carries a trailing
+    /// newline, and may be blank, which means no description. One that is too
+    /// long is refused here, because the server's own refusal doesn't say why.
+    static func normalizedDescription(_ description: String?) throws -> String? {
+        let trimmed = description?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let length = trimmed.unicodeScalars.count
+        guard length <= descriptionLimit else {
+            throw IntentFailure(
+                message: "The description is \(length) characters; the most is \(descriptionLimit). Shorten it."
+            )
+        }
+        return trimmed.isEmpty ? nil : trimmed
     }
 
     /// The body of `RefreshFlowIntent`: the flow first and on its own, then

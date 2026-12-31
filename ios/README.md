@@ -85,7 +85,7 @@ TimeHex/                 the app target
                  Siri phrase list
   Auth/          SessionStore, sign-in screen, Sign in with Apple, the server
                  picker, deleting the account
-  Intents/       BucketEntity and the intents Siri and Shortcuts use
+  Intents/       BucketEntity, TagEntity, and the intents Siri and Shortcuts use
   Networking/    Reachability (NetworkMonitor)
   Timezone/      Account-timezone store, mismatch prompt, and the store for the
                  account's other settings, its 12/24-hour clock among them
@@ -365,15 +365,14 @@ or token for simulator testing.
 
 ## Simulator caveats
 
-Two App Intents paths can't be tested in the Simulator, because `linkd` can't
+One App Intents path can't be tested in the Simulator, because `linkd` can't
 derive a bundle identity for an ad-hoc-signed build (`Unable to get teamId from
-net.timehex.app` in the device log):
+net.timehex.app` in the device log): running an intent from an **App Shortcut
+tile or a Siri phrase** fails with "Unable to run App Shortcut" for every
+intent, with or without parameters.
 
-- running an intent from an **App Shortcut tile or a Siri phrase** — fails with
-  "Unable to run App Shortcut" for every intent, with or without parameters;
-- resolving an **`AppEntity` parameter** — no entity is registered, so "Start
-  Flow" reports an internal error after you pick a bucket.
-
-Both work on a device. Everything else does work in the Simulator, including
-the widgets, their interactive buttons, and the Live Activity's Stop button —
-which run the same `perform()` as the Siri path.
+It works on a device. Everything else does work in the Simulator, including the
+widgets, their interactive buttons, and the Live Activity's Stop button, which
+run the same `perform()` as the Siri path. On iOS 27.2 so does a shortcut built
+in the Shortcuts editor and run there, **`AppEntity` parameters** (a bucket,
+tags) included; earlier runtimes reported an internal error for those.
