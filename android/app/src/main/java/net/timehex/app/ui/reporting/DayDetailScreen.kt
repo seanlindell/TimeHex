@@ -32,6 +32,7 @@ import kotlinx.coroutines.launch
 import net.timehex.app.format.DurationFormatter
 import net.timehex.app.model.GoalStatusValue
 import net.timehex.app.reporting.DayDetailStore
+import net.timehex.app.time.DayBoundary
 import net.timehex.app.ui.SignedInModel
 import net.timehex.app.ui.components.BucketBars
 import net.timehex.app.ui.components.DayBand
@@ -47,6 +48,7 @@ import net.timehex.app.ui.components.SectionHeading
 import net.timehex.app.ui.components.StatusBanner
 import net.timehex.app.ui.components.dateFormatter
 import net.timehex.app.ui.components.rememberNow
+import net.timehex.app.ui.components.zoneOrNull
 import net.timehex.app.ui.manage.GoalOverrideEditorScreen
 import net.timehex.app.ui.nav.Navigator
 import net.timehex.app.ui.nav.Screen
@@ -112,9 +114,11 @@ class DayDetailScreen(
                         return@Column
                     }
                     val composite = store.composite
-                    val day = boundary.date(dayKey)
+                    // An old day keeps the clock it was tracked by, also after the account moved.
+                    val bandBoundary = zoneOrNull(store.entries.minByOrNull { it.ownedStart }?.ownedStartZone)?.let(::DayBoundary) ?: boundary
+                    val day = bandBoundary.date(dayKey)
                     if (day != null && store.entries.isNotEmpty()) {
-                        Panel { DayBand(store.entries.map(DayBandBlock::of), day, boundary, rememberNow(60_000)) }
+                        Panel { DayBand(store.entries.map(DayBandBlock::of), day, bandBoundary, rememberNow(60_000)) }
                     }
                     if (store.hasLoaded && composite.goalStatuses.isNotEmpty()) {
                         Column {

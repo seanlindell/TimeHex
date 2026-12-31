@@ -56,6 +56,11 @@ import net.timehex.app.ui.LocalIs24HourClock
 import net.timehex.app.ui.theme.TimeHexTheme
 import net.timehex.app.ui.theme.TimeHexType
 import net.timehex.app.ui.theme.UserColor
+import androidx.compose.runtime.CompositionLocalProvider
+import java.time.ZoneId
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import java.time.format.DateTimeFormatter
 import net.timehex.app.ui.theme.bucketColor
 
 /** A stretch of a day in one bucket's colour. */
@@ -67,13 +72,20 @@ data class DayBandBlock(
     val name: String,
     val note: String?,
     val colorHex: String?,
+    /** The account's zone at each end, as the entry's row reads it. Null is today's zone. */
+    val startZone: ZoneId? = null,
+    val endZone: ZoneId? = null,
 ) {
     val seconds: Double get() = (end.toEpochMilli() - start.toEpochMilli()) / 1000.0
+
+    fun startText(clock: DateTimeFormatter): String = clock.withZone(startZone ?: clock.zone).format(start)
+
+    fun endText(clock: DateTimeFormatter): String = clock.withZone(endZone ?: clock.zone).format(end)
 
     companion object {
         fun of(entry: Entry) = DayBandBlock(
             entry.id, entry.ownedStart, entry.ownedEnd, entry.timeBucketCode ?: "—", entry.timeBucketName ?: "No bucket",
-            entry.description?.takeIf { it.isNotEmpty() }, entry.timeBucketColor,
+            entry.description?.takeIf { it.isNotEmpty() }, entry.timeBucketColor, zoneOrNull(entry.ownedStartZone), zoneOrNull(entry.ownedEndZone),
         )
 
         /**
@@ -123,7 +135,7 @@ object DayBandLayout {
 
     /**
      * The block under a finger, or the nearest within reach of it: a short entry can be two pixels
-     * wide. Among blocks at the same time, the lane under the finger decides.
+     * wide. The lane under the finger comes first, so a long block beside it doesn't win.
      */
     fun hit(blocks: List<DayBandBlock>, x: Float, y: Float, reach: Float, bounds: (DayBandBlock) -> ClosedFloatingPointRange<Float>): Int? {
         val lanes = lanes(blocks)
@@ -135,7 +147,7 @@ object DayBandLayout {
                 Triple(block.id, across, gap(y, lane.index.toFloat() / lane.count, (lane.index + 1f) / lane.count))
             }
             .filter { it.second < reach }
-            .minWithOrNull(compareBy({ it.second }, { it.third }))
+            .minWithOrNull(compareBy({ it.third }, { it.second }))
             ?.first
     }
 
@@ -183,67 +195,73 @@ fun DayBand(blocks: List<DayBandBlock>, day: Instant, boundary: DayBoundary, now
         "Timeline: nothing tracked"
     } else {
         "Timeline of ${if (blocks.size == 1) "1 entry" else "${blocks.size} entries"}, " +
-            "from ${clock.format(blocks.minOf { it.start })} to ${clock.format(blocks.maxOf { it.end })}"
+            "from ${blocks.minBy { it.start }.startText(clock)} to ${blocks.maxBy { it.end }.endText(clock)}"
     }
 
     Column(modifier.clearAndSetSemantics { contentDescription = spoken }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val width = maxWidth
-            val reach = with(LocalDensity.current) { 16.dp.toPx() }
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(bandHeight)
-                    .clip(shape)
-                    .background(colors.inset.copy(alpha = 0.55f))
-                    .border(1.dp, colors.border, shape)
-                    .pointerInput(blocks) {
-                        fun hit(at: Offset): Int? = DayBandLayout.hit(blocks, at.x, at.y / size.height, reach) {
-                            position(it.start) * size.width..position(it.end) * size.width
-                        }
-                        fun select(id: Int?) {
-                            if (id == selected) return
-                            selected = id
-                            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                        }
-                        coroutineScope {
-                            launch { detectTapGestures { tap -> select(hit(tap).takeIf { it != selected }) } }
-                            launch { detectHorizontalDragGestures { change, _ -> hit(change.position)?.let(::select) } }
-                        }
-                    },
-            ) {
-                hours.forEach { (instant, _) ->
-                    Box(Modifier.offset(x = width * position(instant)).width(1.dp).fillMaxHeight().background(colors.border))
-                }
-                blocks.forEach { block ->
-                    val lane = lanes[block.id] ?: DayBandLayout.Lane(0, 1)
-                    val blockWidth = (width * (position(block.end) - position(block.start)) - 1.5.dp).coerceAtLeast(2.dp)
-                    val laneHeight = bandHeight / lane.count
+        // Time runs left to right in every language; so do the touches on it.
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val width = maxWidth
+                    val reach = with(LocalDensity.current) { 16.dp.toPx() }
                     Box(
                         Modifier
-                            .offset(x = width * position(block.start), y = laneHeight * lane.index)
-                            .width(blockWidth)
-                            .height(if (lane.count == 1) laneHeight else laneHeight - 1.5.dp)
-                            .alpha(if (selected == null || selected == block.id) 1f else 0.35f)
-                            .background(bucketColor(block.colorHex))
-                            .clipToBounds(),
-                        contentAlignment = Alignment.BottomStart,
-                    ) { if (blockWidth > 46.dp) BlockLabel(block, showsTime = lane.count == 1 && blockWidth > 62.dp) }
+                            .fillMaxWidth()
+                            .height(bandHeight)
+                            .clip(shape)
+                            .background(colors.inset.copy(alpha = 0.55f))
+                            .border(1.dp, colors.border, shape)
+                            .pointerInput(blocks) {
+                                fun hit(at: Offset): Int? = DayBandLayout.hit(blocks, at.x, at.y / size.height, reach) {
+                                    val start = position(it.start) * size.width
+                                    start..maxOf(position(it.end) * size.width, start + 2.dp.toPx())
+                                }
+                                fun select(id: Int?) {
+                                    if (id == selected) return
+                                    selected = id
+                                    haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                }
+                                coroutineScope {
+                                    launch { detectTapGestures { tap -> select(hit(tap).takeIf { it != selected }) } }
+                                    launch { detectHorizontalDragGestures { change, _ -> hit(change.position)?.let(::select) } }
+                                }
+                            },
+                    ) {
+                        hours.forEach { (instant, _) ->
+                            Box(Modifier.offset(x = width * position(instant)).width(1.dp).fillMaxHeight().background(colors.border))
+                        }
+                        blocks.forEach { block ->
+                            val lane = lanes[block.id] ?: DayBandLayout.Lane(0, 1)
+                            val blockWidth = (width * (position(block.end) - position(block.start)) - 1.5.dp).coerceAtLeast(2.dp)
+                            val laneHeight = bandHeight / lane.count
+                            Box(
+                                Modifier
+                                    .offset(x = width * position(block.start), y = laneHeight * lane.index)
+                                    .width(blockWidth)
+                                    .height(if (lane.count == 1) laneHeight else laneHeight - 1.5.dp)
+                                    .alpha(if (selected == null || selected == block.id) 1f else 0.35f)
+                                    .background(bucketColor(block.colorHex))
+                                    .clipToBounds(),
+                                contentAlignment = Alignment.BottomStart,
+                            ) { if (blockWidth > 46.dp) BlockLabel(block, showsTime = lane.count == 1 && blockWidth > 62.dp) }
+                        }
+                        if (now in from..to) {
+                            Box(Modifier.offset(x = width * position(now) - 1.dp).width(2.dp).fillMaxHeight().background(colors.highlighted))
+                        }
+                    }
                 }
-                if (now in from..to) {
-                    Box(Modifier.offset(x = width * position(now) - 1.dp).width(2.dp).fillMaxHeight().background(colors.highlighted))
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    hours.forEach { (instant, hour) ->
+                        Text(
+                            ClockText.hour(hour, is24Hour),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.muted,
+                            maxLines = 1,
+                            modifier = Modifier.offset(x = maxWidth * position(instant)).centredOnStart(),
+                        )
+                    }
                 }
-            }
-        }
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            hours.forEach { (instant, hour) ->
-                Text(
-                    ClockText.hour(hour, is24Hour),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.muted,
-                    maxLines = 1,
-                    modifier = Modifier.offset(x = maxWidth * position(instant)).centredOnStart(),
-                )
             }
         }
         blocks.firstOrNull { it.id == selected }?.let { block ->
@@ -257,7 +275,7 @@ fun DayBand(blocks: List<DayBandBlock>, day: Instant, boundary: DayBoundary, now
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Text("${clock.format(block.start)} – ${clock.format(block.end)}", style = MaterialTheme.typography.labelSmall, color = colors.muted)
+                    Text("${block.startText(clock)} – ${block.endText(clock)}", style = MaterialTheme.typography.labelSmall, color = colors.muted)
                 }
                 Text(DurationFormatter.compact(block.seconds), style = TimeHexType.duration, color = colors.highlighted)
             }

@@ -64,6 +64,8 @@ fun Modifier.bucketBlock(colorHex: String?, radius: Dp, outline: Dp): Modifier {
 
 enum class ChipSize { Regular, Compact }
 
+internal val ChipSidePadding = 13.dp
+
 /**
  * A bucket's or a goal's short code: its colour as an outline, faintly as the
  * background, and as readable text. The web draws the same block everywhere a
@@ -81,7 +83,7 @@ fun BucketChip(code: String, colorHex: String?, modifier: Modifier = Modifier, s
         textAlign = TextAlign.Center,
         modifier = modifier
             .bucketBlock(colorHex, if (regular) 12.dp else 8.dp, if (regular) 3.dp else 2.dp)
-            .padding(if (regular) PaddingValues(horizontal = 13.dp, vertical = 8.dp) else PaddingValues(horizontal = 7.dp, vertical = 4.dp)),
+            .padding(if (regular) PaddingValues(horizontal = ChipSidePadding, vertical = 8.dp) else PaddingValues(horizontal = 7.dp, vertical = 4.dp)),
     )
 }
 

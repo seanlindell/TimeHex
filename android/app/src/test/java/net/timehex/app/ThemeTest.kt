@@ -110,6 +110,8 @@ class ThemeTest {
         assertEquals(3, touch(300f, 0.8f))
         assertEquals(1, touch(110f, 0.9f))
         assertEquals(null, touch(150f, 0.5f))
+        // Just past the short one, still in its lane.
+        assertEquals(3, touch(385f, 0.8f))
     }
 
     @Test

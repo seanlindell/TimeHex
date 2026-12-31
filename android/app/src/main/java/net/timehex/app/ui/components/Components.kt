@@ -151,12 +151,13 @@ fun clockFormatter(boundary: DayBoundary): DateTimeFormatter = ClockText.formatt
 fun dateFormatter(boundary: DayBoundary, style: FormatStyle = FormatStyle.MEDIUM): DateTimeFormatter =
     DateTimeFormatter.ofLocalizedDate(style).withZone(boundary.zone)
 
+/** A zone the server named, or null for one this phone doesn't know. */
+internal fun zoneOrNull(name: String?): ZoneId? = name?.let { runCatching { ZoneId.of(it) }.getOrNull() }
+
 /** Each end uses the account zone at that instant. Older servers omit the zones. */
 internal class EntryTimeRange(entry: Entry, clock: DateTimeFormatter) {
-    private fun zone(name: String?, fallback: ZoneId): ZoneId = name?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: fallback
-
-    private val startZone = zone(entry.ownedStartZone, clock.zone)
-    private val endZone = zone(entry.ownedEndZone, clock.zone)
+    private val startZone = zoneOrNull(entry.ownedStartZone) ?: clock.zone
+    private val endZone = zoneOrNull(entry.ownedEndZone) ?: clock.zone
     val range = "${clock.withZone(startZone).format(entry.ownedStart)} – ${clock.withZone(endZone).format(entry.ownedEnd)}"
     val offset = DayBoundary(startZone).dayOffset(entry.ownedStart, entry.ownedEnd, endZone)
 }

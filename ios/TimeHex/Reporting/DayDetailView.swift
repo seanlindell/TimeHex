@@ -131,13 +131,17 @@ struct DayDetailView: View {
 
     @ViewBuilder
     private var bandSection: some View {
-        if let start = dayBoundary.date(fromKey: store.dayKey).map(dayBoundary.startOfDay(for:)), store.hasLoaded {
+        let blocks = store.entries.map(DayBandBlock.init(entry:))
+        // An old day keeps the clock it was tracked by, also after the account moved.
+        let zone = blocks.min { $0.start < $1.start }?.startZone ?? timeZone
+        let boundary = DayBoundary(timeZone: zone)
+        if let start = boundary.date(fromKey: store.dayKey).map(boundary.startOfDay(for:)), store.hasLoaded {
             Section {
                 DayBand(
-                    blocks: store.composite.entries.map(DayBandBlock.init(entry:)),
+                    blocks: blocks,
                     dayStart: start,
-                    dayEnd: dayBoundary.startOfNextDay(for: start),
-                    timeZone: timeZone,
+                    dayEnd: boundary.startOfNextDay(for: start),
+                    timeZone: zone,
                     now: Date()
                 )
                 .padding(.vertical, 6)
@@ -232,18 +236,6 @@ struct DayDetailView: View {
 }
 
 extension DayBandBlock {
-    init(entry: DayEntry) {
-        self.init(
-            id: entry.id,
-            start: Epoch.date(seconds: entry.ownedStartTime),
-            end: Epoch.date(seconds: entry.ownedEndTime),
-            code: entry.timeBucketCode ?? "—",
-            name: entry.timeBucketName ?? "No bucket",
-            note: entry.description.flatMap { $0.isEmpty ? nil : $0 },
-            colorHex: entry.timeBucketColor
-        )
-    }
-
     init(entry: Entry) {
         self.init(
             id: entry.id,
@@ -252,7 +244,9 @@ extension DayBandBlock {
             code: entry.timeBucketCode ?? "—",
             name: entry.timeBucketName ?? "No bucket",
             note: entry.description.flatMap { $0.isEmpty ? nil : $0 },
-            colorHex: entry.timeBucketColor
+            colorHex: entry.timeBucketColor,
+            startZone: entry.ownedStartZone.flatMap(TimeZone.init(identifier:)),
+            endZone: entry.ownedEndZone.flatMap(TimeZone.init(identifier:))
         )
     }
 }

@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.time.Instant
@@ -54,6 +55,7 @@ import net.timehex.app.model.CurrentFlow
 import net.timehex.app.model.Tag
 import net.timehex.app.time.DayBoundary
 import net.timehex.app.ui.components.BucketChip
+import net.timehex.app.ui.components.ChipSidePadding
 import net.timehex.app.ui.components.ElapsedTimerText
 import net.timehex.app.ui.components.Panel
 import net.timehex.app.ui.components.STACKING_FONT_SCALE
@@ -140,29 +142,33 @@ private fun Elapsed(start: Instant, boundary: DayBoundary, alignment: Alignment.
     )
 }
 
-/** The buckets used last, one tap from starting; the chips share the card's width. */
+/** The buckets used last, one tap from starting; the chips share the card's width, in two columns where four would cut a code off. */
 @Composable
 private fun QuickStart(buckets: List<Bucket>, canEdit: Boolean, onStart: (Int) -> Unit) {
-    val stacked = LocalDensity.current.fontScale >= STACKING_FONT_SCALE
+    val measurer = rememberTextMeasurer()
+    val widest = with(LocalDensity.current) { buckets.maxOf { measurer.measure(it.code, TimeHexType.code).size.width }.toDp() } + ChipSidePadding * 2
     Text(
         "Recent",
         style = MaterialTheme.typography.labelMedium,
         color = TimeHexTheme.colors.muted,
         modifier = Modifier.padding(top = 20.dp, bottom = 8.dp),
     )
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        buckets.chunked(if (stacked) 2 else 4).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { bucket ->
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable(enabled = canEdit, role = Role.Button) { onStart(bucket.id) }
-                            .semantics { contentDescription = "Start ${bucket.name}" },
-                        contentAlignment = Alignment.Center,
-                    ) { BucketChip(bucket.code, bucket.color, Modifier.fillMaxWidth()) }
+    BoxWithConstraints {
+        val columns = if (widest * 4 + 24.dp <= maxWidth) 4 else 2
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            buckets.chunked(columns).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { bucket ->
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable(enabled = canEdit, role = Role.Button) { onStart(bucket.id) }
+                                .semantics { contentDescription = "Start ${bucket.name}" },
+                            contentAlignment = Alignment.Center,
+                        ) { BucketChip(bucket.code, bucket.color, Modifier.fillMaxWidth()) }
+                    }
                 }
             }
         }

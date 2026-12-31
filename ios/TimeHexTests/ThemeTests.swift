@@ -185,6 +185,8 @@ struct GoalAndDayLayoutTests {
         #expect(touch(300, 0.8) == 3)
         #expect(touch(110, 0.9) == 1)
         #expect(touch(150, 0.5) == nil)
+        // Just past the short one, still in its lane.
+        #expect(touch(385, 0.8) == 3)
     }
 
     @Test("the hour lines stay on the clock through a clock change")

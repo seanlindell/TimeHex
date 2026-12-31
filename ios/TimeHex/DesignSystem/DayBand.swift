@@ -14,6 +14,9 @@ nonisolated struct DayBandBlock: Identifiable, Hashable {
     let name: String
     var note: String?
     let colorHex: String?
+    /// The account's zone at each end, as the entry's row reads it. Nil is today's zone.
+    var startZone: TimeZone?
+    var endZone: TimeZone?
 
     var duration: TimeInterval {
         end.timeIntervalSince(start)
@@ -62,8 +65,8 @@ nonisolated enum DayBandLayout {
     }
 
     /// The block under a finger, or the nearest one within reach of it: a short
-    /// entry can be two points wide. Among blocks at the same time, the lane
-    /// under the finger decides (`touch.y` runs from 0 to 1).
+    /// entry can be two points wide. The lane under the finger comes first, so a
+    /// long block beside it doesn't win (`touch.y` runs from 0 to 1).
     static func hit(_ blocks: [DayBandBlock], at touch: CGPoint, reach: CGFloat, bounds: (DayBandBlock) -> ClosedRange<CGFloat>) -> Int? {
         let lanes = lanes(for: blocks)
         func gap(_ value: CGFloat, _ range: ClosedRange<CGFloat>) -> CGFloat {
@@ -76,7 +79,7 @@ nonisolated enum DayBandLayout {
                 return (id: block.id, across: gap(touch.x, bounds(block)), down: gap(touch.y, rows))
             }
             .filter { $0.across < reach }
-            .min { ($0.across, $0.down) < ($1.across, $1.down) }?
+            .min { ($0.down, $0.across) < ($1.down, $1.across) }?
             .id
     }
 
@@ -141,9 +144,12 @@ struct DayBand: View {
                     )
             }
             .frame(height: 64)
+            // Time runs left to right in every language; so do the touches on it.
+            .environment(\.layoutDirection, .leftToRight)
 
             hourLabels
                 .frame(height: labelHeight)
+                .environment(\.layoutDirection, .leftToRight)
 
             if let active {
                 caption(active)
@@ -230,7 +236,7 @@ struct DayBand: View {
                     .font(Theme.Typography.footnoteStrong)
                     .foregroundStyle(Theme.Colors.highlighted)
                     .lineLimit(1)
-                Text("\(clock(block.start)) – \(clock(block.end))")
+                Text("\(clock(block.start, block.startZone)) – \(clock(block.end, block.endZone))")
                     .font(Theme.Typography.caption)
                     .foregroundStyle(Theme.Colors.muted)
             }
@@ -247,19 +253,20 @@ struct DayBand: View {
 
     private func block(at touch: CGPoint, width: CGFloat) -> Int? {
         DayBandLayout.hit(blocks, at: CGPoint(x: touch.x, y: touch.y / 64), reach: 16) { block in
-            position(block.start) * width ... max(position(block.start), position(block.end)) * width
+            let start = position(block.start) * width
+            return start ... max(position(block.end) * width, start + 2)
         }
     }
 
-    private func clock(_ date: Date) -> String {
-        ClockText.time(date, timeZone: timeZone, locale: locale)
+    private func clock(_ date: Date, _ zone: TimeZone?) -> String {
+        ClockText.time(date, timeZone: zone ?? timeZone, locale: locale)
     }
 
     private var spoken: String {
-        guard let first = blocks.map(\.start).min(), let last = blocks.map(\.end).max() else {
+        guard let first = blocks.min(by: { $0.start < $1.start }), let last = blocks.max(by: { $0.end < $1.end }) else {
             return "Timeline: nothing tracked"
         }
         let count = blocks.count == 1 ? "1 entry" : "\(blocks.count) entries"
-        return "Timeline of \(count), from \(clock(first)) to \(clock(last))"
+        return "Timeline of \(count), from \(clock(first.start, first.startZone)) to \(clock(last.end, last.endZone))"
     }
 }
