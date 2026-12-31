@@ -92,7 +92,8 @@ class HistoryScreen(private val model: SignedInModel) : Screen() {
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     StatusBanner(store.isOffline, store.hasLoaded, store.loadError) { scope.launch { store.load() } }
-                    Panel {
+                    // Little padding, so that each of the seven days is as wide a target as the phone allows.
+                    Panel(contentPadding = PaddingValues(horizontal = 4.dp, vertical = 16.dp)) {
                         MonthHeader(
                             title = store.month.format(DateTimeFormatter.ofPattern("LLLL yyyy", LocalConfiguration.current.locales[0])),
                             average = store.averagePercentage,
@@ -129,7 +130,7 @@ class HistoryScreen(private val model: SignedInModel) : Screen() {
 
     @Composable
     private fun MonthHeader(title: String, average: Double?, isLoading: Boolean, failed: Boolean, onPrevious: () -> Unit, onNext: () -> Unit) {
-        Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = 12.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
                     title,

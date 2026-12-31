@@ -16,6 +16,7 @@ struct BucketTile: View {
     var isFavorite = false
     var radius: CGFloat = 18
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .title3) private var minHeight: CGFloat = 92
 
     var body: some View {
@@ -46,7 +47,7 @@ struct BucketTile: View {
                 Text(name)
                     .font(Theme.Typography.footnoteStrong)
                     .foregroundStyle(Theme.Colors.highlighted)
-                    .lineLimit(3)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
                     .multilineTextAlignment(.leading)
                 if let detail {
                     Text(detail)

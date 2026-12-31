@@ -45,6 +45,8 @@ struct HistoryView: View {
                             isLoading: store.isLoading,
                             onSelect: { selectedDay = store.dayBoundary.dayKey(for: $0) }
                         )
+                        // Reaches into the panel's padding, for 44 points a day on every iPhone.
+                        .padding(.horizontal, -8)
                     }
                     .panel(padding: 14)
 

@@ -165,7 +165,8 @@ struct TrackView: View {
 
     private var todaySection: some View {
         Section {
-            if store.hasLoaded {
+            // An empty band looks like a recorded day with a cursor in it.
+            if store.hasLoaded, !store.entries.isEmpty || store.flow.isRunning {
                 dayBand
                     .padding(.vertical, 6)
             }

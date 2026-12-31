@@ -102,13 +102,15 @@ struct CurrentFlowCard: View {
         }
     }
 
+    /// Secondary text on the bucket's tint is `text`: `muted` is made for a panel,
+    /// and a white bucket's tint in dark mode leaves it too faint to read.
     private func elapsed(since start: Date, alignment: HorizontalAlignment) -> some View {
         VStack(alignment: alignment, spacing: 0) {
             ElapsedTimerText(start: start)
 
             Text("Started \(ClockText.time(start, timeZone: timeZone, locale: locale))")
                 .font(Theme.Typography.footnote)
-                .foregroundStyle(Theme.Colors.muted)
+                .foregroundStyle(Theme.Colors.text)
         }
     }
 
@@ -117,12 +119,12 @@ struct CurrentFlowCard: View {
             HStack(spacing: 6) {
                 Image(systemName: "tag")
                     .font(Theme.Typography.caption)
-                    .foregroundStyle(Theme.Colors.muted)
+                    .foregroundStyle(Theme.Colors.text)
 
                 if tags.isEmpty {
                     Text("Add Tags")
                         .font(Theme.Typography.footnoteStrong)
-                        .foregroundStyle(Theme.Colors.muted)
+                        .foregroundStyle(Theme.Colors.text)
                 } else {
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 4) { tagChips }

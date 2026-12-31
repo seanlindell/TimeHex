@@ -1,6 +1,7 @@
 package net.timehex.app
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import net.timehex.app.model.CurrentFlow
 import net.timehex.app.model.EntryFillType
@@ -11,6 +12,7 @@ import net.timehex.app.ui.components.DayBandLayout
 import net.timehex.app.ui.components.GoalBarLayout
 import net.timehex.app.ui.components.GoalTarget
 import net.timehex.app.ui.components.goalStanding
+import net.timehex.app.ui.reporting.weekdayName
 import net.timehex.app.ui.theme.Palette
 import net.timehex.app.ui.theme.TimeHexColors
 import net.timehex.app.ui.theme.UserColor
@@ -19,6 +21,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
 import java.time.ZoneId
+import java.util.Locale
 
 /** The colours text is read in, and the arithmetic behind the goal rows and the day band. */
 class ThemeTest {
@@ -47,6 +50,22 @@ class ThemeTest {
         ).forEach {
             assertTrue("$it, dark ${colors.isDark}", contrast(UserColor.ink(it, colors.isDark), colors.panel) >= 4.5f)
         }
+    }
+
+    @Test
+    fun secondaryTextIsReadableOnABucketsTint() = modes.forEach { colors ->
+        val tint = if (colors.isDark) Palette.Emerald.darkTint else Palette.Emerald.lightTint
+        listOf(Color.White, Color.Black, Color.Yellow, Color.Blue).forEach {
+            val ground = it.copy(alpha = tint).compositeOver(colors.panel)
+            assertTrue("$it, dark ${colors.isDark}", contrast(colors.text, ground) >= 4.5f)
+        }
+    }
+
+    @Test
+    fun theHourlyColumnsStartOnSundayInEveryLocale() {
+        assertEquals("Sunday", weekdayName(0, Locale.UK))
+        assertEquals("Saturday", weekdayName(6, Locale.US))
+        assertEquals("Dienstag", weekdayName(2, Locale.GERMANY))
     }
 
     @Test

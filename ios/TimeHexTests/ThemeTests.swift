@@ -23,6 +23,20 @@ struct ThemeTests {
         (max(one, other) + 0.05) / (min(one, other) + 0.05)
     }
 
+    /// White, black, yellow and blue: the running timer is drawn on the tint of any of them.
+    @Test("secondary text is readable on a bucket's tint", arguments: [0xFFFFFF, 0x000000, 0xFFFF00, 0x0000FF] as [UInt32])
+    func textOnATint(bucket: UInt32) {
+        let palette = Palette.emerald
+        for (mode, tint) in [(\ThemeColor.light, palette.lightTint), (\ThemeColor.dark, palette.darkTint)] {
+            let panel = palette.panel[keyPath: mode]
+            func mixed(_ shift: UInt32) -> Double {
+                (Double(bucket >> shift & 0xFF) * tint + Double(panel >> shift & 0xFF) * (1 - tint)) / 255
+            }
+            let ground = UserColor.RGB(red: mixed(16), green: mixed(8), blue: mixed(0))
+            #expect(contrast(luminance(palette.text[keyPath: mode]), ground.luminance) >= 4.5)
+        }
+    }
+
     @Test("text and buttons are readable in both modes")
     func contrastOfTheDefaultPalette() {
         let palette = Palette.emerald
@@ -95,6 +109,16 @@ struct ThemeTests {
         for weight in [ManropeWeight.medium, .semibold, .bold, .heavy] {
             #expect(UIFont(name: weight.rawValue, size: 12) != nil)
         }
+    }
+}
+
+@Suite("Hourly activity")
+struct HeatmapWeekdayTests {
+    @Test("the columns start on Sunday, whatever day the locale's week starts on")
+    func names() {
+        #expect(HeatmapWeekday.name(0, locale: Locale(identifier: "en_GB")) == "Sunday")
+        #expect(HeatmapWeekday.name(6, locale: Locale(identifier: "en_US")) == "Saturday")
+        #expect(HeatmapWeekday.name(2, locale: Locale(identifier: "de_DE")) == "Dienstag")
     }
 }
 

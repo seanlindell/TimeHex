@@ -175,6 +175,7 @@ private fun QuickStart(buckets: List<Bucket>, canEdit: Boolean, onStart: (Int) -
     }
 }
 
+// `text` and not `muted` on the bucket's tint: a white bucket's tint in dark mode leaves `muted` too faint to read.
 @Composable
 private fun TagRow(tags: List<Tag>, canEdit: Boolean, onEditTags: () -> Unit) {
     Row(
@@ -187,9 +188,9 @@ private fun TagRow(tags: List<Tag>, canEdit: Boolean, onEditTags: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Outlined.Sell, contentDescription = null, modifier = Modifier.size(16.dp), tint = TimeHexTheme.colors.muted)
+        Icon(Icons.Outlined.Sell, contentDescription = null, modifier = Modifier.size(16.dp), tint = TimeHexTheme.colors.text)
         if (tags.isEmpty()) {
-            Text("Add Tags", style = MaterialTheme.typography.labelLarge, color = TimeHexTheme.colors.muted)
+            Text("Add Tags", style = MaterialTheme.typography.labelLarge, color = TimeHexTheme.colors.text)
         } else {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 tags.forEach { TagChip(it.code, it.color) }

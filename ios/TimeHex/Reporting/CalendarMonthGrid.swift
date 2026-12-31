@@ -18,12 +18,13 @@ struct CalendarMonthGrid: View {
     let isLoading: Bool
     let onSelect: (Date) -> Void
 
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 2), count: 7)
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
     private static let weekdayInitials = ["S", "M", "T", "W", "T", "F", "S"]
+    @State private var width: CGFloat = 0
 
     var body: some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 2) {
+        VStack(spacing: 6) {
+            HStack(spacing: 0) {
                 ForEach(Array(Self.weekdayInitials.enumerated()), id: \.offset) { _, initial in
                     Text(initial)
                         .font(Theme.Typography.captionStrong)
@@ -32,7 +33,9 @@ struct CalendarMonthGrid: View {
                 }
             }
 
-            LazyVGrid(columns: columns, spacing: 10) {
+            // No gaps: what separates two days is inside their cells, so a tap
+            // always lands on the nearest one.
+            LazyVGrid(columns: columns, spacing: 0) {
                 ForEach(days, id: \.timeIntervalSince1970) { day in
                     Button {
                         onSelect(day)
@@ -43,13 +46,15 @@ struct CalendarMonthGrid: View {
                             boundary: boundary,
                             isInMonth: boundary.isSameMonth(day, month),
                             isToday: boundary.isToday(day),
-                            isLoading: isLoading
+                            isLoading: isLoading,
+                            width: width / 7
                         )
                     }
                     .buttonStyle(.plain)
                 }
             }
         }
+        .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
         // Seven columns leave a cell some 45 points: past this size the
         // numbers would be cut off instead of larger.
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
@@ -64,6 +69,8 @@ struct CalendarDayCell: View {
     let isInMonth: Bool
     let isToday: Bool
     var isLoading = false
+    /// How much of the month's width the day has; 0 until it is measured.
+    var width: CGFloat = 0
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
@@ -77,16 +84,21 @@ struct CalendarDayCell: View {
         String(boundary.dayKey(for: day).suffix(2)).trimmingPrefixZero
     }
 
+    private var hexagonWidth: CGFloat {
+        let full: CGFloat = horizontalSizeClass == .regular ? 58 : 42
+        return width > 0 ? min(full, width - 3) : full
+    }
+
     var body: some View {
         VStack(spacing: 3) {
             HexScore(
                 percentage: percentage,
-                width: horizontalSizeClass == .regular ? 58 : 42,
+                width: hexagonWidth,
                 lineWidth: horizontalSizeClass == .regular ? 5 : 4
             ) {
                 Text(dayNumber)
                     .font(isToday ? Theme.Typography.footnoteStrong : Theme.Typography.footnote)
-                    .foregroundStyle(isToday ? Theme.Colors.onPrimary : Theme.Colors.highlighted)
+                    .foregroundStyle(numberColor)
                     .lineLimit(1)
                     .minimumScaleFactor(0.65)
                     .frame(width: 25, height: 25)
@@ -101,12 +113,22 @@ struct CalendarDayCell: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }
+        .padding(.vertical, 5)
         .frame(maxWidth: .infinity)
+        // The days around the month can be opened too, so they are set back by
+        // their ground and not faded out.
+        .background(isInMonth ? .clear : Theme.Colors.shell, in: RoundedRectangle(cornerRadius: 10).inset(by: 1))
         .contentShape(.rect)
-        .opacity(isInMonth ? 1 : 0.35)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(accessibilityLabel))
         .accessibilityAddTraits(.isButton)
+    }
+
+    private var numberColor: Color {
+        if isToday {
+            return Theme.Colors.onPrimary
+        }
+        return isInMonth ? Theme.Colors.highlighted : Theme.Colors.muted
     }
 
     private var accessibilityLabel: String {

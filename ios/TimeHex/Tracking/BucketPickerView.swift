@@ -23,7 +23,13 @@ struct BucketPickerView: View {
 
     @State private var query = ""
 
-    private let columns = [GridItem(.adaptive(minimum: 150), spacing: Theme.Metrics.rowSpacing)]
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// One column at the accessibility sizes, where half a phone cuts names off.
+    private var columns: [GridItem] {
+        let size: GridItem.Size = dynamicTypeSize.isAccessibilitySize ? .flexible() : .adaptive(minimum: 150)
+        return [GridItem(size, spacing: Theme.Metrics.rowSpacing)]
+    }
 
     private var matches: [Bucket] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)

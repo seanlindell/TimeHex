@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -45,6 +47,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -199,15 +202,17 @@ fun ColorField(colorHex: String, onChange: (String) -> Unit) {
                 if (fits) random()
             }
             if (!fits) random()
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(Modifier.selectableGroup()) {
                 palette.forEach { swatch ->
                     val selected = swatch.equals(colorHex, ignoreCase = true)
                     Box(
-                        Modifier.size(32.dp)
+                        Modifier.size(48.dp)
+                            .clip(CircleShape)
+                            .selectable(selected = selected, role = Role.RadioButton) { onChange(swatch) }
+                            .semantics { contentDescription = "Color $swatch" }
+                            .padding(7.dp)
                             .background(Color(HexColor.parse(swatch)!!), CircleShape)
-                            .then(if (selected) Modifier.border(3.dp, TimeHexTheme.colors.highlighted, CircleShape) else Modifier)
-                            .clickable(role = Role.RadioButton) { onChange(swatch) }
-                            .semantics { contentDescription = "Color $swatch" },
+                            .then(if (selected) Modifier.border(3.dp, TimeHexTheme.colors.highlighted, CircleShape) else Modifier),
                     )
                 }
             }
