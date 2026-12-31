@@ -373,8 +373,8 @@ sheets and swipe actions.
 - **One `Palette` holds every colour the app paints with**, light and dark, under
   the web's names (`main.css`). Read them through `Theme.Colors`; a screen never
   names a colour of its own. `.themed(palette)` on the root view recolours
-  everything below it, sheets included, so a second theme is a second
-  `Palette`. The widgets draw with the default one: a chosen theme would reach
+  everything below it, and hands the palette to the window for the sheets, so a
+  second theme is a second `Palette`. The widgets draw with the default one: a chosen theme would reach
   them through the App Group, as the tracking snapshot does.
 - **A colour somebody picked** (bucket, tag, goal) is data, not theme. Fills use
   it as it is; text uses `ink`, a border uses `edge` and a background uses the
@@ -385,7 +385,7 @@ sheets and swipe actions.
 - `TimeHexShared` also compiles into the watch app, which keeps its own look
   behind `#if os(watchOS)`.
 - `ThemeTests` checks the palette's contrast and that a palette reaches the
-  screen.
+  screen and the sheets.
 
 ## Simulator caveats
 

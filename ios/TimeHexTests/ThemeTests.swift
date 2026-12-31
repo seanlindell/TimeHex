@@ -63,6 +63,21 @@ struct ThemeTests {
         }
     }
 
+    /// A sheet hangs from the window, not from the view that opens it.
+    @Test("the palette reaches the window, where sheets take it from")
+    func paletteReachesTheWindow() {
+        var other = Palette.emerald
+        other.primary = ThemeColor(light: 0xFF0000, dark: 0x0000FF)
+
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+        let carrier = WindowPalette.Carrier(palette: other)
+        window.addSubview(carrier)
+        #expect(window.traitCollection[PaletteTrait.self] == other)
+
+        carrier.palette = .emerald
+        #expect(window.traitCollection[PaletteTrait.self] == .emerald)
+    }
+
     private func pixel(of image: UIImage) throws -> [Int] {
         var data = [UInt8](repeating: 0, count: 4)
         let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))

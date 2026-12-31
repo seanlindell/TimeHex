@@ -26,8 +26,49 @@ extension View {
     /// Everything that is set once for the whole app: the theme, its accent and its typeface.
     func themed(_ palette: Palette = .emerald) -> some View {
         environment(\.palette, palette)
+            .background(WindowPalette(palette: palette))
             .tint(Theme.Colors.primary)
             .font(Theme.Typography.body)
+    }
+}
+
+/// Hands the palette to the window. A sheet is presented by the window, not by
+/// the view that asked for it, so it finds no palette in the view tree.
+struct WindowPalette: UIViewRepresentable {
+    let palette: Palette
+
+    func makeUIView(context _: Context) -> Carrier {
+        Carrier(palette: palette)
+    }
+
+    func updateUIView(_ view: Carrier, context _: Context) {
+        view.palette = palette
+    }
+
+    final class Carrier: UIView {
+        var palette: Palette {
+            didSet { apply() }
+        }
+
+        init(palette: Palette) {
+            self.palette = palette
+            super.init(frame: .zero)
+            isUserInteractionEnabled = false
+        }
+
+        @available(*, unavailable)
+        required init?(coder _: NSCoder) {
+            fatalError("Not made from a storyboard")
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            apply()
+        }
+
+        private func apply() {
+            window?.traitOverrides[PaletteTrait.self] = palette
+        }
     }
 }
 
@@ -175,10 +216,10 @@ enum NavigationBarType {
         }
         let bar = UINavigationBar.appearance()
         if let large = font(33, .heavy, .largeTitle, limit: 48) {
-            bar.largeTitleTextAttributes = [.font: large, .kern: -1.0]
+            bar.largeTitleTextAttributes = [.font: large, .kern: -1.0, .foregroundColor: UIColor(Theme.Colors.highlighted)]
         }
         if let inline = font(17, .bold, .headline, limit: 24) {
-            bar.titleTextAttributes = [.font: inline]
+            bar.titleTextAttributes = [.font: inline, .foregroundColor: UIColor(Theme.Colors.highlighted)]
         }
     }
 }
