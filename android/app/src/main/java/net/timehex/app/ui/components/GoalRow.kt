@@ -160,7 +160,7 @@ private fun GoalRow(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                BucketChip(code, colorHex, size = ChipSize.Compact)
+                ChipColumn(code, colorHex)
                 title(Modifier.weight(1f))
                 state()
             }

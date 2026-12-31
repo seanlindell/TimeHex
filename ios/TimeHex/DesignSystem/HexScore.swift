@@ -63,6 +63,8 @@ struct ScoreSummary: View {
     let percentage: Double
     let metCount: Int
     let goalCount: Int
+    /// The day it is about, where the screen's title doesn't say.
+    var date: String?
     /// What was tracked, when the screen knows it.
     var tracked: TimeInterval?
 
@@ -89,6 +91,9 @@ struct ScoreSummary: View {
                 Text("Goal progress")
                     .font(Theme.Typography.sectionTitle)
                     .foregroundStyle(Theme.Colors.highlighted)
+                if let date {
+                    Text(date).foregroundStyle(Theme.Colors.muted)
+                }
                 Text("\(metCount) of \(goalCount) goals met")
                     .foregroundStyle(Theme.Colors.muted)
                 if let tracked {
@@ -99,14 +104,20 @@ struct ScoreSummary: View {
             .font(Theme.Typography.subheadline)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(spoken))
     }
 
     private var spoken: String {
-        let score = "Goal completion \(CompletionGradient.text(percentage)), \(metCount) of \(goalCount) goals met"
-        guard let tracked else { return score }
-        return "\(score), \(DurationFormatter.compact(seconds: tracked)) tracked"
+        [
+            "Goal completion \(CompletionGradient.text(percentage))",
+            date,
+            "\(metCount) of \(goalCount) goals met",
+            tracked.map { "\(DurationFormatter.compact(seconds: $0)) tracked" },
+        ]
+        .compactMap(\.self)
+        .joined(separator: ", ")
     }
 }
 

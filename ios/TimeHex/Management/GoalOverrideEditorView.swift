@@ -178,7 +178,7 @@ struct GoalOverrideEditorView: View {
             DurationField(title: "Minimum", seconds: $minimum)
             DurationField(title: "Maximum", seconds: $maximum)
         } header: {
-            Text("Limits for the day")
+            SectionHeading(title: "Limits for the day")
         } footer: {
             SectionFooter {
                 if isImpossible {
@@ -196,7 +196,7 @@ struct GoalOverrideEditorView: View {
             TextField("Why this day is different", text: $reason, axis: .vertical)
                 .lineLimit(1 ... 3)
         } header: {
-            Text("Reason")
+            SectionHeading(title: "Reason")
         } footer: {
             SectionFooter {
                 Text("Required — it's what the day report shows next to the goal.")

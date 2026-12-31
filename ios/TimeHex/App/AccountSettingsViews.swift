@@ -26,7 +26,7 @@ struct TimeTrackingSection: View {
                 }
                 .pickerStyle(.navigationLink)
             } header: {
-                Text("Time tracking")
+                SectionHeading(title: "Time tracking")
             } footer: {
                 SectionFooter {
                     if settings.clockFormat != nil {

@@ -230,7 +230,7 @@ struct EntryEditorSheet: View {
     }
 
     private var descriptionSection: some View {
-        Section("Description") {
+        Section(heading: "Description") {
             TextField("Optional", text: $draft.description, axis: .vertical)
                 .lineLimit(1 ... 3)
         }

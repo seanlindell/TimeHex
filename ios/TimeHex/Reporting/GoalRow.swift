@@ -40,13 +40,14 @@ struct GoalRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 6)
         .contentShape(.rect)
+        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(spoken))
     }
 
     private var standardHeader: some View {
         HStack(alignment: .center, spacing: 10) {
-            BucketChip(code: code, colorHex: colorHex, size: .compact)
+            ChipColumn(code: code, colorHex: colorHex)
             nameText
             Spacer(minLength: 6)
             stateLabel.fixedSize()

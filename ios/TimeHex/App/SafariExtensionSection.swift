@@ -41,7 +41,7 @@ struct SafariExtensionSection: View {
                 LabeledContent("Safari extension", value: "In Settings")
             }
         } header: {
-            Text("Browser")
+            SectionHeading(title: "Browser")
         } footer: {
             SectionFooter {
                 Text(

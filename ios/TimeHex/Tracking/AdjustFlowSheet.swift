@@ -62,7 +62,7 @@ struct AdjustFlowSheet: View {
     var body: some View {
         NavigationStack {
             ThemedForm {
-                Section("Bucket") {
+                Section(heading: "Bucket") {
                     NavigationLink {
                         BucketPickerDestination(
                             buckets: buckets,
@@ -75,7 +75,7 @@ struct AdjustFlowSheet: View {
                     }
                 }
 
-                Section("Description") {
+                Section(heading: "Description") {
                     TextField("What are you working on?", text: $description, axis: .vertical)
                         .lineLimit(1 ... 3)
                 }

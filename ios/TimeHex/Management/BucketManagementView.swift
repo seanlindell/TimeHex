@@ -93,8 +93,6 @@ struct BucketManagementView: View {
                     .disabled(!store.canEdit)
                 }
             }
-        } header: {
-            Text("Buckets")
         } footer: {
             SectionFooter {
                 Text("A bucket is a category you track time against. Deleting one keeps its entries.")
@@ -128,7 +126,7 @@ struct BucketManagementView: View {
                 .disabled(!store.canEdit)
             }
         } header: {
-            Text("Deleted")
+            SectionHeading(title: "Deleted")
         } footer: {
             SectionFooter {
                 Text("Deleted buckets keep their entries. Restore one to use it again, or delete it forever to erase both.")

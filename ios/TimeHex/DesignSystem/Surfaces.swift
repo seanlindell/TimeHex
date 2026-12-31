@@ -163,31 +163,6 @@ extension TextFieldStyle where Self == ThemedFieldStyle {
     }
 }
 
-/// The mark and the name, on the screens before a person is signed in.
-struct BrandHeader: View {
-    let title: LocalizedStringKey
-    let subtitle: LocalizedStringKey
-
-    var body: some View {
-        VStack(spacing: 10) {
-            Hexagon()
-                .stroke(Theme.Colors.primary, style: StrokeStyle(lineWidth: 8, lineJoin: .round))
-                .frame(width: 64, height: 68)
-                .padding(.bottom, 6)
-                .accessibilityHidden(true)
-            Text(title)
-                .font(Theme.Typography.manrope(34, .heavy, relativeTo: .largeTitle))
-                .tracking(-1.2)
-                .foregroundStyle(Theme.Colors.highlighted)
-                .accessibilityAddTraits(.isHeader)
-            Text(subtitle)
-                .font(Theme.Typography.subheadline)
-                .foregroundStyle(Theme.Colors.muted)
-        }
-        .multilineTextAlignment(.center)
-    }
-}
-
 /// The navigation bar is UIKit's: it takes the typeface here, and its colors
 /// from the traits the palette travels in.
 @MainActor
@@ -204,6 +179,27 @@ enum NavigationBarType {
         }
         if let inline = font(17, .bold, .headline, limit: 24) {
             bar.titleTextAttributes = [.font: inline]
+        }
+    }
+}
+
+extension Section where Parent == SectionHeading<EmptyView>, Content: View, Footer == EmptyView {
+    /// `Section("Title")` with the app's own heading.
+    init(heading: LocalizedStringKey, @ViewBuilder content: () -> Content) {
+        self.init(content: content) { SectionHeading(title: heading) }
+    }
+}
+
+/// A row that opens a screen: its icon in the accent, its words in the text color.
+struct ThemedLabel: View {
+    let title: LocalizedStringKey
+    let systemImage: String
+
+    var body: some View {
+        Label {
+            Text(title)
+        } icon: {
+            Image(systemName: systemImage).foregroundStyle(Theme.Colors.primary)
         }
     }
 }

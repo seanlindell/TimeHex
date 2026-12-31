@@ -37,7 +37,7 @@ struct AccountDeletionView: View {
                     .frame(maxWidth: .infinity)
                     .accessibilityLabel("Loading your account")
             case .password:
-                Section("Confirm your password") {
+                Section(heading: "Confirm your password") {
                     SecureField("Password", text: $input)
                         .textContentType(.password)
                         .focused($isInputFocused)
@@ -96,7 +96,7 @@ struct AccountDeletionView: View {
                 .focused($isInputFocused)
                 .submitLabel(.done)
         } header: {
-            Text("Confirm by email")
+            SectionHeading(title: "Confirm by email")
         } footer: {
             SectionFooter {
                 Text(

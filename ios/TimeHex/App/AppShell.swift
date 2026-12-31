@@ -210,25 +210,25 @@ private struct SettingsTab: View {
     var body: some View {
         NavigationStack {
             ThemedList {
-                Section("Manage") {
+                Section(heading: "Manage") {
                     NavigationLink {
                         BucketManagementView(store: bucketStore)
                     } label: {
-                        Label("Buckets", systemImage: "square.grid.2x2")
+                        ThemedLabel(title: "Buckets", systemImage: "square.grid.2x2")
                     }
                     NavigationLink {
                         TagManagementView(store: tagStore)
                     } label: {
-                        Label("Tags", systemImage: "tag")
+                        ThemedLabel(title: "Tags", systemImage: "tag")
                     }
                     NavigationLink {
                         GoalManagementView(store: goalStore, timeZone: timeZoneStore.timeZone)
                     } label: {
-                        Label("Goals", systemImage: "target")
+                        ThemedLabel(title: "Goals", systemImage: "target")
                     }
                 }
 
-                Section("Timezone") {
+                Section(heading: "Timezone") {
                     NavigationLink {
                         TimezonePickerView(store: timeZoneStore, client: session.client, onSelect: saveTimeZone)
                     } label: {
@@ -256,7 +256,7 @@ private struct SettingsTab: View {
                     }
                     .tint(Theme.Colors.highlighted)
                 } header: {
-                    Text("Server")
+                    SectionHeading(title: "Server")
                 } footer: {
                     SectionFooter {
                         Text(
@@ -269,7 +269,7 @@ private struct SettingsTab: View {
 
                 SafariExtensionSection()
 
-                Section("Account") {
+                Section(heading: "Account") {
                     if let settings = settingsStore.settings {
                         Button {
                             isEditingUsername = true

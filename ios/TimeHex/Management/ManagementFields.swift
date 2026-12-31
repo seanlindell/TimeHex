@@ -23,18 +23,22 @@ struct IdentityFields: View {
 
     var body: some View {
         Section {
-            TextField(namePrompt, text: $name)
-                .textInputAutocapitalization(.words)
+            field("Name") {
+                TextField(namePrompt, text: $name)
+                    .textInputAutocapitalization(.words)
+            }
 
-            TextField("Code", text: $code)
-                .textInputAutocapitalization(.characters)
-                .autocorrectionDisabled()
-                .onChange(of: code) { _, new in
-                    let upper = new.uppercased()
-                    if upper != new {
-                        code = upper
+            field("Code") {
+                TextField("Code", text: $code, prompt: Text("ABC"))
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled()
+                    .onChange(of: code) { _, new in
+                        let upper = new.uppercased()
+                        if upper != new {
+                            code = upper
+                        }
                     }
-                }
+            }
 
             ColorField(colorHex: $colorHex)
         } footer: {
@@ -45,6 +49,15 @@ struct IdentityFields: View {
                 Text(CodeRules.requirement)
                     .foregroundStyle(CodeRules.isValid(code, original: originalCode) ? Theme.Colors.muted : Theme.Colors.error)
             }
+        }
+    }
+
+    /// The label stays beside the value, so a filled field still says what it is.
+    private func field(_ title: LocalizedStringKey, @ViewBuilder input: () -> some View) -> some View {
+        LabeledContent {
+            input().multilineTextAlignment(.trailing)
+        } label: {
+            Text(title).accessibilityHidden(true)
         }
     }
 }

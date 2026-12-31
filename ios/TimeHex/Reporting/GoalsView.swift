@@ -20,8 +20,6 @@ struct GoalsView: View {
 
     @State private var route: GoalRoute?
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.dynamicTypeSize) private var typeSize
-    @ScaledMetric(relativeTo: .title) private var scoreWidth: CGFloat = 112
 
     var body: some View {
         NavigationStack {
@@ -97,7 +95,7 @@ struct GoalsView: View {
     private var goalSection: some View {
         Section {
             if let percentage = store.dayPercentage {
-                scoreHeader(percentage: percentage)
+                ScoreSummary(percentage: percentage, metCount: store.metCount, goalCount: store.goals.count, date: today)
                     .padding(.vertical, 8)
             }
 
@@ -125,43 +123,6 @@ struct GoalsView: View {
                 Text("Touch and hold a goal to change its limits for today only.")
             }
         }
-    }
-
-    private func scoreHeader(percentage: Double) -> some View {
-        let clampedWidth = min(scoreWidth, 200)
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-            : AnyLayout(HStackLayout(spacing: 20))
-
-        return layout {
-            HexScore(percentage: percentage, width: clampedWidth, lineWidth: clampedWidth * 0.08) {
-                Text(ScoreText.short(percentage))
-                    .font(.custom(ManropeWeight.heavy.rawValue, fixedSize: clampedWidth * 0.235))
-                    .tracking(-1)
-                    .foregroundStyle(Theme.Colors.highlighted)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                    .padding(.horizontal, clampedWidth * 0.16)
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Goal progress")
-                    .font(Theme.Typography.sectionTitle)
-                    .foregroundStyle(Theme.Colors.highlighted)
-                Text(today)
-                    .foregroundStyle(Theme.Colors.muted)
-                Text("\(store.metCount) of \(store.goals.count) goals met")
-                    .foregroundStyle(Theme.Colors.text)
-            }
-            .font(Theme.Typography.subheadline)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(scoreSpoken(percentage: percentage)))
-    }
-
-    private func scoreSpoken(percentage: Double) -> String {
-        "Goal completion \(CompletionGradient.text(percentage)), \(today), \(store.metCount) of \(store.goals.count) goals met"
     }
 
     @ViewBuilder

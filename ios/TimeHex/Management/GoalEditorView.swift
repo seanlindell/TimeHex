@@ -162,7 +162,7 @@ struct GoalEditorView: View {
             // phone, and the abbreviation that would fit stops explaining what
             // the option does.
         } header: {
-            Text("Daily limits")
+            SectionHeading(title: "Daily limits")
         } footer: {
             SectionFooter {
                 if let impossible = draft.wrappedValue.impossibleRanges.first {

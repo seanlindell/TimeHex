@@ -86,7 +86,7 @@ struct SplitFlowSheet: View {
                         quickOffsetRow
                     }
                 } header: {
-                    Text("Split point")
+                    SectionHeading(title: "Split point")
                 } footer: {
                     SectionFooter {
                         Text(bankedSummary)
@@ -108,7 +108,7 @@ struct SplitFlowSheet: View {
                     TextField("Description", text: $description, axis: .vertical)
                         .lineLimit(1 ... 3)
                 } header: {
-                    Text("Keep tracking as")
+                    SectionHeading(title: "Keep tracking as")
                 }
             }
             .navigationTitle("Split timer")

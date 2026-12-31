@@ -12,6 +12,8 @@ struct TagManagementView: View {
     let store: TagManagementStore
 
     @State private var editing: TagEditorTarget?
+    /// As wide as the widest four-letter code, so the names line up.
+    @ScaledMetric(relativeTo: .caption) private var chipWidth: CGFloat = 50
 
     var body: some View {
         ThemedList {
@@ -63,6 +65,7 @@ struct TagManagementView: View {
                     } label: {
                         HStack(spacing: Theme.Metrics.rowSpacing) {
                             TagChip(code: tag.code, colorHex: tag.color)
+                                .frame(minWidth: chipWidth, alignment: .leading)
                             Text(tag.name)
                                 .foregroundStyle(Theme.Colors.highlighted)
                                 .lineLimit(1)

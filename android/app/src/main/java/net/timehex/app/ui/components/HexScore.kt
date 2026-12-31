@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
@@ -30,12 +29,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -93,32 +89,17 @@ fun HexScore(percentage: Double?, width: Dp, stroke: Dp, modifier: Modifier = Mo
     }
 }
 
-/** The brand's hexagon over a screen's name: how the signed-out screens open. */
+/** The day's score with what goes into it beside it, as on the web's day page. `date` is for a screen whose title doesn't say the day. */
 @Composable
-fun BrandHeader(title: String, subtitle: String, modifier: Modifier = Modifier) {
-    val color = TimeHexTheme.colors.primary
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Canvas(Modifier.padding(bottom = 8.dp).size(64.dp, 68.dp)) {
-            drawPath(hexagonPath(size), color, style = Stroke(8.dp.toPx(), join = StrokeJoin.Round))
-        }
-        Text(
-            title,
-            style = MaterialTheme.typography.displaySmall,
-            color = TimeHexTheme.colors.highlighted,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.semantics { heading() },
-        )
-        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = TimeHexTheme.colors.muted, textAlign = TextAlign.Center)
-    }
-}
-
-/** The day's score with what goes into it beside it, as on the web's day page. */
-@Composable
-fun ScoreSummary(percentage: Double, metCount: Int, goalCount: Int, modifier: Modifier = Modifier, tracked: Double? = null) {
+fun ScoreSummary(percentage: Double, metCount: Int, goalCount: Int, modifier: Modifier = Modifier, date: String? = null, tracked: Double? = null) {
     val scale = LocalDensity.current.fontScale
     val width = 112.dp * scale.coerceIn(1f, 1.5f)
-    val spoken = "Goal completion ${CompletionGradient.text(percentage)}, $metCount of $goalCount goals met" +
-        tracked?.let { ", ${DurationFormatter.compact(it)} tracked" }.orEmpty()
+    val spoken = listOfNotNull(
+        "Goal completion ${CompletionGradient.text(percentage)}",
+        date,
+        "$metCount of $goalCount goals met",
+        tracked?.let { "${DurationFormatter.compact(it)} tracked" },
+    ).joinToString(", ")
     val number: @Composable () -> Unit = {
         HexScore(percentage, width, width * 0.08f) {
             Text(
@@ -135,6 +116,7 @@ fun ScoreSummary(percentage: Double, metCount: Int, goalCount: Int, modifier: Mo
     val words: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Goal progress", style = MaterialTheme.typography.titleMedium, color = TimeHexTheme.colors.highlighted)
+            date?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = TimeHexTheme.colors.muted) }
             Text("$metCount of $goalCount goals met", style = MaterialTheme.typography.bodyMedium, color = TimeHexTheme.colors.muted)
             tracked?.let {
                 Text(

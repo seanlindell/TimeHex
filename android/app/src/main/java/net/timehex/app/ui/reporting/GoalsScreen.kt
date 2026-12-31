@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -36,32 +35,25 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import java.time.Instant
 import java.time.format.FormatStyle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import net.timehex.app.format.CompletionGradient
 import net.timehex.app.model.GoalProgress
 import net.timehex.app.ui.SignedInModel
 import net.timehex.app.ui.components.EmptyState
 import net.timehex.app.ui.components.GoalRow
-import net.timehex.app.ui.components.HexScore
 import net.timehex.app.ui.components.Panel
 import net.timehex.app.ui.components.RowDivider
-import net.timehex.app.ui.components.STACKING_FONT_SCALE
+import net.timehex.app.ui.components.ScoreSummary
 import net.timehex.app.ui.components.StatusBanner
 import net.timehex.app.ui.components.dateFormatter
-import net.timehex.app.ui.components.scoreText
 import net.timehex.app.ui.manage.GoalEditorScreen
 import net.timehex.app.ui.manage.GoalManagementScreen
 import net.timehex.app.ui.manage.GoalOverrideEditorScreen
@@ -143,12 +135,12 @@ class GoalsScreen(private val model: SignedInModel) : Screen() {
                     val todayText = dateFormatter(model.boundary, FormatStyle.MEDIUM).format(Instant.now())
                     Panel(contentPadding = PaddingValues(vertical = 4.dp)) {
                         store.dayPercentage?.let { percentage ->
-                            GoalsScoreHeader(
+                            ScoreSummary(
                                 percentage = percentage,
-                                date = todayText,
                                 metCount = store.metCount,
                                 goalCount = store.goals.size,
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                                date = todayText,
                             )
                             RowDivider(Modifier.padding(horizontal = 16.dp))
                         }
@@ -207,51 +199,6 @@ class GoalsScreen(private val model: SignedInModel) : Screen() {
                     openOverride()
                 })
             }
-        }
-    }
-}
-
-@Composable
-private fun GoalsScoreHeader(
-    percentage: Double,
-    date: String,
-    metCount: Int,
-    goalCount: Int,
-    modifier: Modifier = Modifier,
-) {
-    val colors = TimeHexTheme.colors
-    val scale = LocalDensity.current.fontScale
-    val width = 104.dp * scale.coerceIn(1f, 1.45f)
-    val spoken = "Goal completion ${CompletionGradient.text(percentage)}, $date, $metCount of $goalCount goals met"
-    val number: @Composable () -> Unit = {
-        HexScore(percentage, width, width * 0.08f) {
-            Text(
-                scoreText(percentage),
-                fontSize = (width.value * 0.235f / scale).sp,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = (-1).sp,
-                color = colors.highlighted,
-                maxLines = 1,
-            )
-        }
-    }
-    val words: @Composable () -> Unit = {
-        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text("Goal progress", style = MaterialTheme.typography.titleMedium, color = colors.highlighted)
-            Text(date, style = MaterialTheme.typography.bodySmall, color = colors.muted)
-            Text("$metCount of $goalCount goals met", style = MaterialTheme.typography.bodyMedium, color = colors.text)
-        }
-    }
-    val described = modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = spoken }
-    if (scale >= STACKING_FONT_SCALE) {
-        Column(described, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            number()
-            words()
-        }
-    } else {
-        Row(described, horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
-            number()
-            words()
         }
     }
 }
