@@ -44,7 +44,7 @@
 		"@vueuse/core": "^15.0.0",
 		"@vueuse/integrations": "^15.0.0",
 		"@vueuse/nuxt": "^15.0.0",
-		"awilix": "^13.0.3",
+		"awilix": "^13.0.7",
 		"dotenv": "^16.6.1",
 		"drizzle-orm": "^0.45.4",
 		"echarts": "^6.1.0",
