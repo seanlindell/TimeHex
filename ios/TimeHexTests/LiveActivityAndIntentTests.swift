@@ -124,6 +124,109 @@ struct FlowIntentTests {
     }
 }
 
+/// What "Start Flow" sends for its two optional parameters.
+@MainActor
+@Suite("Starting a flow from an intent")
+struct StartFlowIntentTests {
+    /// Throwaway, as in `FlowPublishTests`: the real ones live in the App Group.
+    private let recents: BucketRecents
+    private let snapshots: TrackingSnapshotStore
+
+    init() {
+        let name = "timehex.tests.\(UUID().uuidString)"
+        UserDefaults().removePersistentDomain(forName: name)
+        let defaults = UserDefaults(suiteName: name)!
+        recents = BucketRecents(defaults: defaults)
+        snapshots = TrackingSnapshotStore(defaults: defaults)
+    }
+
+    /// Starts a flow in bucket 2 and returns the body `flow/new` was sent.
+    private func startBody(description: String? = nil, tagIds: [Int] = []) async throws -> [String: Any] {
+        let api = StubbedAPI { request, _ in
+            TrackingStub.read(request, flowJSON: TrackingStub.runningFlow(bucketId: 2))
+        }
+        defer { api.finish() }
+
+        try await FlowIntentSupport.start(
+            client: api.client,
+            bucketId: 2,
+            description: description,
+            tagIds: tagIds,
+            recents: recents,
+            snapshots: snapshots
+        )
+        let request = try #require(api.requests.first { $0.stubPath == "/api/flow/new" })
+        return try #require(request.jsonBody)
+    }
+
+    @Test("The description and tags are optional and empty by default")
+    func emptyByDefault() async throws {
+        let intent = StartFlowIntent(bucket: BucketEntity(id: 2, name: "Meetings", code: "MTG"))
+        #expect(intent.flowDescription == nil)
+        #expect(intent.tags == nil)
+
+        let body = try await startBody()
+        #expect(body["timeBucketId"] as? Int == 2)
+        #expect(body["description"] == nil)
+        #expect(body["newTags"] as? [Int] == [])
+        #expect(recents.ids == [2])
+    }
+
+    @Test("A description and tags start with the flow, in the one request")
+    func sendsDescriptionAndTags() async throws {
+        let body = try await startBody(description: "Weekly sync\n", tagIds: [3, 4])
+
+        #expect(body["description"] as? String == "Weekly sync")
+        #expect(body["newTags"] as? [Int] == [3, 4])
+    }
+
+    @Test("A blank description counts as none")
+    func blankDescriptionIsNone() throws {
+        #expect(try FlowIntentSupport.normalizedDescription(" \n") == nil)
+    }
+
+    @Test("A description the server would refuse is refused with the reason")
+    func longDescriptionIsRefused() throws {
+        let longest = String(repeating: "a", count: FlowIntentSupport.descriptionLimit)
+
+        #expect(try FlowIntentSupport.normalizedDescription(longest) == longest)
+        #expect(throws: IntentFailure.self) {
+            try FlowIntentSupport.normalizedDescription(longest + "a")
+        }
+    }
+
+    @Test("The tag picker lists the account's tags by name")
+    func tagsAreListedByName() async throws {
+        let api = StubbedAPI { _, _ in
+            (.stub(status: 200), Fixtures.data("""
+            [
+              { "Id": 4, "Name": "travel", "Code": "TRV", "Color": "#3b82f6", "UserId": 7 },
+              { "Id": 3, "Name": "Focus", "Code": "FOC", "Color": "#8b5cf6", "UserId": 7 }
+            ]
+            """))
+        }
+        defer { api.finish() }
+
+        let tags = try await TagEntityQuery.tags(client: api.client, snapshots: snapshots)
+
+        #expect(tags == [
+            TagEntity(id: 3, name: "Focus", code: "FOC"),
+            TagEntity(id: 4, name: "travel", code: "TRV"),
+        ])
+    }
+
+    /// An empty answer would start the flow without the tags the shortcut names.
+    @Test("Tags that can't be read are an error, not an empty list")
+    func unreadableTagsAreAnError() async {
+        let api = StubbedAPI { _, _ in (.stub(status: 500), Data()) }
+        defer { api.finish() }
+
+        await #expect(throws: IntentFailure.self) {
+            try await TagEntityQuery.tags(client: api.client, snapshots: snapshots)
+        }
+    }
+}
+
 /// The background poll only exists if the app's Info.plist lets the system
 /// launch the app for it, so the two halves are pinned to each other here.
 @Suite("Background refresh configuration")
