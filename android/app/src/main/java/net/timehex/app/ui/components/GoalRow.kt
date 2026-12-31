@@ -18,8 +18,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.SpanStyle
@@ -114,8 +114,9 @@ private fun GoalRow(
     }
     val spoken = listOfNotNull(name, DurationFormatter.compact(duration) + target, standing, phrase, asteriskReason).joinToString(", ")
     val layout = GoalBarLayout.of(duration, minimum, maximum)
-    val stacked = LocalDensity.current.fontScale >= STACKING_FONT_SCALE
-    val narrow = LocalConfiguration.current.screenWidthDp < 340
+    val density = LocalDensity.current
+    val stacked = density.fontScale >= STACKING_FONT_SCALE
+    val narrow = with(density) { LocalWindowInfo.current.containerSize.width.toDp() < 340.dp }
 
     val title: @Composable (Modifier) -> Unit = {
         Text(name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = colors.highlighted, modifier = it)
