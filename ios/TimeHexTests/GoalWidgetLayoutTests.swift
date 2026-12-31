@@ -41,6 +41,23 @@ struct GoalCompletionWidgetLayoutTests {
         #expect(compact.visibleCount + compact.overflowCount == 10)
     }
 
+    @Test("an iPhone 17 shows eight goals in the medium widget and six in the large one, with more to come")
+    func currentPhoneCapacity() {
+        let medium = GoalCompletionWidgetLayout.mediumPlan(
+            goalCount: 10,
+            availableSize: CGSize(width: 306, height: 126),
+            dynamicTypeSize: .large,
+            isStale: false
+        )
+        #expect(medium.visibleCount == 8)
+        let large = GoalCompletionWidgetLayout.largePlan(
+            goalCount: 10,
+            availableSize: CGSize(width: 306, height: 322),
+            dynamicTypeSize: .large
+        )
+        #expect(large.visibleCount == 6)
+    }
+
     @Test("medium widget moves overflow to bottom footer when stale badge occupies the header")
     func mediumStaleOverflowUsesFooter() {
         let plan = GoalCompletionWidgetLayout.mediumPlan(

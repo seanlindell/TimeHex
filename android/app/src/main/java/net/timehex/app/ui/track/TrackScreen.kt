@@ -215,8 +215,8 @@ class TrackScreen(private val model: SignedInModel) : Screen() {
     @Composable
     private fun TodaySection(boundary: DayBoundary, canEdit: Boolean, nav: Navigator) {
         val store = model.tracking
-        val now = rememberNow(60_000)
-        val running = DayBandBlock.of(store.flow, boundary.startOfDay(now), now)
+        val now = store.clamped(rememberNow(60_000))
+        val running = DayBandBlock.of(store.flow, boundary.startOfDay(now), now, model.settings.entryFillType)
         Column(Modifier.padding(top = 16.dp)) {
             SectionHeading("Today") {
                 Text(

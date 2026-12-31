@@ -144,7 +144,8 @@ nonisolated enum UserColor {
 
         /// Black or white, whichever reads on a solid fill of the color.
         static func inkOn(_ hex: String?) -> Color {
-            UserColor.isLight(UIColor(bucket(hex)).rgb) ? .black : .white
+            let base = UIColor(bucket(hex))
+            return Color(UIColor { UserColor.isLight(base.resolvedColor(with: $0).rgb) ? .black : .white })
         }
 
         private static func adapted(_ hex: String?,

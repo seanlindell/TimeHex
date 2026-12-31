@@ -2,6 +2,8 @@ package net.timehex.app
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import net.timehex.app.model.CurrentFlow
+import net.timehex.app.model.EntryFillType
 import net.timehex.app.model.GoalStatusValue
 import net.timehex.app.time.DayBoundary
 import net.timehex.app.ui.components.DayBandBlock
@@ -69,6 +71,12 @@ class ThemeTest {
         assertEquals(" of 1h 30m max", GoalTarget.suffix(null, 5_400.0))
         assertEquals(" of exactly 1h", GoalTarget.suffix(3_600.0, 3_600.0))
         assertEquals(", no target", GoalTarget.suffix(null, null))
+
+        // A gap under a minute is never "0m", and a minimum of zero is none.
+        assertEquals("20s short", goalStanding(GoalStatusValue.Fail, 3_580.0, 3_600.0, null))
+        assertEquals("1s over", goalStanding(GoalStatusValue.Over, 3_600.4, null, 3_600.0))
+        assertEquals(" of 1h max", GoalTarget.suffix(0.0, 3_600.0))
+        assertEquals(", no target", GoalTarget.suffix(0.0, null))
     }
 
     @Test
@@ -95,11 +103,37 @@ class ThemeTest {
     }
 
     @Test
+    fun aTouchPicksTheLaneUnderItAndTheNearestBlockWithinReach() {
+        val blocks = listOf(block(1, 0, 100), block(2, 200, 400), block(3, 220, 380))
+        fun touch(x: Float, y: Float) = DayBandLayout.hit(blocks, x, y, 16f) { it.start.epochSecond.toFloat()..it.end.epochSecond.toFloat() }
+        assertEquals(2, touch(300f, 0.2f))
+        assertEquals(3, touch(300f, 0.8f))
+        assertEquals(1, touch(110f, 0.9f))
+        assertEquals(null, touch(150f, 0.5f))
+    }
+
+    @Test
+    fun theRunningBlockFollowsTheAccountsRuleForMidnight() {
+        val start = Instant.parse("2026-12-30T23:00:00Z")
+        val midnight = Instant.parse("2026-12-31T00:00:00Z")
+        val now = Instant.parse("2026-12-31T07:00:00Z")
+        val flow = CurrentFlow(isRunning = true, startTime = start.epochSecond.toDouble())
+        assertEquals(start, DayBandBlock.of(flow, midnight, now, EntryFillType.EndTime)?.start)
+        assertEquals(midnight, DayBandBlock.of(flow, midnight, now, EntryFillType.SplitTime)?.start)
+        assertEquals(null, DayBandBlock.of(flow, midnight, now, EntryFillType.StartTime))
+    }
+
+    @Test
     fun theHourLinesStayOnTheClockThroughAClockChange() {
         val boundary = DayBoundary(ZoneId.of("Europe/London"))
         val start = checkNotNull(boundary.date("2026-03-29"))
         val hours = DayBandLayout.hours(start, boundary.startOfNextDay(start), boundary)
         assertEquals(listOf(6, 12, 18), hours.map { it.second })
         assertEquals(start.plusSeconds(5 * 3_600), hours.first().first)
+
+        // The Azores go from 1:00 back to midnight, which is not an hour to mark.
+        val azores = DayBoundary(ZoneId.of("Atlantic/Azores"))
+        val twice = checkNotNull(azores.date("2026-10-25"))
+        assertEquals(listOf(6, 12, 18), DayBandLayout.hours(twice, azores.startOfNextDay(twice), azores).map { it.second })
     }
 }

@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
@@ -50,6 +51,7 @@ import net.timehex.app.format.ClockText
 import net.timehex.app.format.DurationFormatter
 import net.timehex.app.model.CurrentFlow
 import net.timehex.app.model.Entry
+import net.timehex.app.model.EntryFillType
 import net.timehex.app.ui.LocalIs24HourClock
 import net.timehex.app.ui.theme.TimeHexTheme
 import net.timehex.app.ui.theme.TimeHexType
@@ -74,10 +76,15 @@ data class DayBandBlock(
             entry.description?.takeIf { it.isNotEmpty() }, entry.timeBucketColor,
         )
 
-        /** The running timer's part of today. No entry has its id: the server's start at 1. */
-        fun of(flow: CurrentFlow, dayStart: Instant, now: Instant): DayBandBlock? {
-            val start = flow.startInstant?.takeIf { flow.isRunning }?.let { maxOf(it, dayStart) } ?: return null
-            if (now <= start) return null
+        /**
+         * The part of the running timer that is today's, by the account's rule for entries that
+         * cross midnight, so the band agrees with the total above it. No entry has its id: the
+         * server's start at 1.
+         */
+        fun of(flow: CurrentFlow, dayStart: Instant, now: Instant, fillType: EntryFillType): DayBandBlock? {
+            val owned = flow.ownedElapsed(now, dayStart, fillType)
+            if (!flow.isRunning || owned <= 0) return null
+            val start = now.minusMillis((owned * 1000).toLong())
             return DayBandBlock(
                 0, start, now, flow.timeBucketCode ?: "—", flow.timeBucketName ?: "No bucket",
                 flow.description?.takeIf { it.isNotEmpty() }, flow.timeBucketColor,
@@ -115,6 +122,24 @@ object DayBandLayout {
     }
 
     /**
+     * The block under a finger, or the nearest within reach of it: a short entry can be two pixels
+     * wide. Among blocks at the same time, the lane under the finger decides.
+     */
+    fun hit(blocks: List<DayBandBlock>, x: Float, y: Float, reach: Float, bounds: (DayBandBlock) -> ClosedFloatingPointRange<Float>): Int? {
+        val lanes = lanes(blocks)
+        fun gap(at: Float, start: Float, end: Float) = maxOf(start - at, at - end, 0f)
+        return blocks
+            .map { block ->
+                val lane = lanes[block.id] ?: Lane(0, 1)
+                val across = bounds(block).let { gap(x, it.start, it.endInclusive) }
+                Triple(block.id, across, gap(y, lane.index.toFloat() / lane.count, (lane.index + 1f) / lane.count))
+            }
+            .filter { it.second < reach }
+            .minWithOrNull(compareBy({ it.second }, { it.third }))
+            ?.first
+    }
+
+    /**
      * The instants of the day's sixth hours (6, 12 and 18), counted by quarters
      * of an hour: a clock change moves the full hours off the ones from midnight.
      */
@@ -122,7 +147,7 @@ object DayBandLayout {
         generateSequence(start.plusSeconds(900)) { it.plusSeconds(900) }
             .takeWhile { it < end }
             .map { it to boundary.zoned(it) }
-            .filter { (_, local) -> local.minute == 0 && local.hour % 6 == 0 }
+            .filter { (_, local) -> local.minute == 0 && local.hour > 0 && local.hour % 6 == 0 }
             .map { (instant, local) -> instant to local.hour }
             .toList()
 }
@@ -173,24 +198,17 @@ fun DayBand(blocks: List<DayBandBlock>, day: Instant, boundary: DayBoundary, now
                     .background(colors.inset.copy(alpha = 0.55f))
                     .border(1.dp, colors.border, shape)
                     .pointerInput(blocks) {
-                        // The block under a finger, or the nearest within reach: a short entry can be two pixels wide.
-                        fun hit(x: Float): Int? = blocks
-                            .map { block ->
-                                val start = position(block.start) * size.width
-                                val end = position(block.end) * size.width
-                                block.id to (if (x < start) start - x else maxOf(0f, x - end))
-                            }
-                            .minByOrNull { it.second }
-                            ?.takeIf { it.second < reach }
-                            ?.first
+                        fun hit(at: Offset): Int? = DayBandLayout.hit(blocks, at.x, at.y / size.height, reach) {
+                            position(it.start) * size.width..position(it.end) * size.width
+                        }
                         fun select(id: Int?) {
                             if (id == selected) return
                             selected = id
                             haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                         }
                         coroutineScope {
-                            launch { detectTapGestures { tap -> select(hit(tap.x).takeIf { it != selected }) } }
-                            launch { detectHorizontalDragGestures { change, _ -> hit(change.position.x)?.let(::select) } }
+                            launch { detectTapGestures { tap -> select(hit(tap).takeIf { it != selected }) } }
+                            launch { detectHorizontalDragGestures { change, _ -> hit(change.position)?.let(::select) } }
                         }
                     },
             ) {
@@ -210,7 +228,7 @@ fun DayBand(blocks: List<DayBandBlock>, day: Instant, boundary: DayBoundary, now
                             .background(bucketColor(block.colorHex))
                             .clipToBounds(),
                         contentAlignment = Alignment.BottomStart,
-                    ) { if (blockWidth > 46.dp) BlockLabel(block, isWhole = lane.count == 1) }
+                    ) { if (blockWidth > 46.dp) BlockLabel(block, showsTime = lane.count == 1 && blockWidth > 62.dp) }
                 }
                 if (now in from..to) {
                     Box(Modifier.offset(x = width * position(now) - 1.dp).width(2.dp).fillMaxHeight().background(colors.highlighted))
@@ -249,7 +267,7 @@ fun DayBand(blocks: List<DayBandBlock>, day: Instant, boundary: DayBoundary, now
 
 /** Text in a block keeps its size: the block is a picture whose height doesn't grow. */
 @Composable
-private fun BlockLabel(block: DayBandBlock, isWhole: Boolean) {
+private fun BlockLabel(block: DayBandBlock, showsTime: Boolean) {
     val scale = LocalDensity.current.fontScale
     val ink = UserColor.inkOn(bucketColor(block.colorHex))
     Column(Modifier.padding(horizontal = 6.dp, vertical = 5.dp)) {
@@ -257,7 +275,7 @@ private fun BlockLabel(block: DayBandBlock, isWhole: Boolean) {
             block.code, style = TimeHexType.codeCompact, fontSize = (13 / scale).sp, lineHeight = (16 / scale).sp,
             color = ink, maxLines = 1, softWrap = false,
         )
-        if (isWhole) {
+        if (showsTime) {
             Text(
                 DurationFormatter.compact(block.seconds), style = TimeHexType.duration, fontSize = (10.5f / scale).sp,
                 lineHeight = (13 / scale).sp, color = ink, maxLines = 1, softWrap = false,

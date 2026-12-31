@@ -33,13 +33,18 @@ import net.timehex.app.model.GoalProgress
 import net.timehex.app.model.GoalStatusValue
 import net.timehex.app.ui.theme.TimeHexTheme
 
-/** Describes a goal's window in words, after the time tracked toward it. */
+/**
+ * Describes a goal's window in words, after the time tracked toward it. A
+ * minimum of zero is none (a new goal starts with it); a maximum of zero is a cap.
+ */
 object GoalTarget {
-    fun suffix(minimum: Double?, maximum: Double?): String = when {
-        minimum != null && minimum == maximum -> " of exactly ${DurationFormatter.compact(minimum)}"
-        minimum != null && maximum != null -> " of ${DurationFormatter.compact(minimum)} to ${DurationFormatter.compact(maximum)}"
-        minimum != null -> " of ${DurationFormatter.compact(minimum)}"
-        maximum != null -> " of ${DurationFormatter.compact(maximum)} max"
+    fun suffix(minimum: Double?, maximum: Double?): String = describe(minimum?.takeIf { it > 0 }, maximum)
+
+    private fun describe(minimum: Double?, maximum: Double?): String = when {
+        minimum != null && minimum == maximum -> " of exactly ${DurationFormatter.readable(minimum)}"
+        minimum != null && maximum != null -> " of ${DurationFormatter.readable(minimum)} to ${DurationFormatter.readable(maximum)}"
+        minimum != null -> " of ${DurationFormatter.readable(minimum)}"
+        maximum != null -> " of ${DurationFormatter.readable(maximum)} max"
         // A goal can leave a day without a target (weekends, say).
         else -> ", no target"
     }
@@ -48,8 +53,8 @@ object GoalTarget {
 /** A goal's standing in a few words, as the web puts it. */
 fun goalStanding(status: GoalStatusValue, duration: Double, minimum: Double?, maximum: Double?): String = when {
     status == GoalStatusValue.Complete -> "Met"
-    maximum != null && duration > maximum -> "${DurationFormatter.compact(duration - maximum)} over"
-    minimum != null -> "${DurationFormatter.compact(minimum - duration)} ${if (status == GoalStatusValue.Fail) "short" else "to go"}"
+    maximum != null && duration > maximum -> "${DurationFormatter.gap(duration - maximum)} over"
+    minimum != null && minimum > 0 -> "${DurationFormatter.gap(minimum - duration)} ${if (status == GoalStatusValue.Fail) "short" else "to go"}"
     else -> "Open"
 }
 
@@ -112,7 +117,7 @@ private fun GoalRow(
         GoalStatusValue.Fail -> "missed"
         GoalStatusValue.Incomplete -> "in progress"
     }
-    val spoken = listOfNotNull(name, DurationFormatter.compact(duration) + target, standing, phrase, asteriskReason).joinToString(", ")
+    val spoken = listOfNotNull(name, DurationFormatter.readable(duration) + target, standing, phrase, asteriskReason).joinToString(", ")
     val layout = GoalBarLayout.of(duration, minimum, maximum)
     val density = LocalDensity.current
     val stacked = density.fontScale >= STACKING_FONT_SCALE
@@ -130,7 +135,7 @@ private fun GoalRow(
     val amount: @Composable () -> Unit = {
         Text(
             buildAnnotatedString {
-                withStyle(SpanStyle(colors.highlighted, fontWeight = FontWeight.Bold)) { append(DurationFormatter.compact(duration)) }
+                withStyle(SpanStyle(colors.highlighted, fontWeight = FontWeight.Bold)) { append(DurationFormatter.readable(duration)) }
                 append(target)
             },
             style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),

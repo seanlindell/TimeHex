@@ -151,6 +151,7 @@
 			membershipExceptions = (
 				DesignSystem/UserColor.swift,
 				Fonts/Manrope.ttf,
+				"Fonts/OFL-Manrope.txt",
 				Intents/FlowIntents.swift,
 				LiveActivity/FlowActivityAttributes.swift,
 				LiveActivity/FlowActivityController.swift,

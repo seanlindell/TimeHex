@@ -133,6 +133,17 @@ struct GoalAndDayLayoutTests {
         #expect(GoalStanding(status: .incomplete, duration: 0, minimum: 14400, maximum: nil).text == "4h to go")
         #expect(GoalStanding(status: .over, duration: 7200, minimum: nil, maximum: 3600).text == "1h over")
         #expect(GoalStanding(status: .incomplete, duration: 7200, minimum: nil, maximum: nil).text == "Open")
+        // A gap under a minute is never "0m".
+        #expect(GoalStanding(status: .fail, duration: 3580, minimum: 3600, maximum: nil).text == "20s short")
+        #expect(GoalStanding(status: .over, duration: 3600.4, minimum: nil, maximum: 3600).text == "1s over")
+    }
+
+    @Test("a goal's target, where a minimum of zero is none")
+    func target() {
+        #expect(GoalTarget.suffix(minimum: 25200, maximum: 32400) == " of 7h to 9h")
+        #expect(GoalTarget.suffix(minimum: 3600, maximum: 3600) == " of exactly 1h")
+        #expect(GoalTarget.suffix(minimum: 0, maximum: 3600) == " of 1h max")
+        #expect(GoalTarget.suffix(minimum: 0, maximum: nil) == ", no target")
     }
 
     @Test("a bar leaves room past the maximum, and marks each limit on it")
@@ -162,6 +173,20 @@ struct GoalAndDayLayoutTests {
         #expect(lanes[3] == .init(index: 1, count: 2))
     }
 
+    @Test("a touch picks the lane under it, and the nearest block within reach")
+    func hit() {
+        let blocks = [block(1, 0, 100), block(2, 200, 400), block(3, 220, 380)]
+        func touch(_ across: CGFloat, _ down: CGFloat) -> Int? {
+            DayBandLayout.hit(blocks, at: CGPoint(x: across, y: down), reach: 16) {
+                CGFloat($0.start.timeIntervalSince1970) ... CGFloat($0.end.timeIntervalSince1970)
+            }
+        }
+        #expect(touch(300, 0.2) == 2)
+        #expect(touch(300, 0.8) == 3)
+        #expect(touch(110, 0.9) == 1)
+        #expect(touch(150, 0.5) == nil)
+    }
+
     @Test("the hour lines stay on the clock through a clock change")
     func hours() throws {
         let zone = try #require(TimeZone(identifier: "Europe/London"))
@@ -170,5 +195,11 @@ struct GoalAndDayLayoutTests {
         let hours = DayBandLayout.hours(from: start, to: boundary.startOfNextDay(for: start), timeZone: zone)
         #expect(hours.map(\.hour) == [6, 12, 18])
         #expect(hours.first?.date == start.addingTimeInterval(5 * 3600))
+
+        // The Azores go from 1:00 back to midnight, which is not an hour to mark.
+        let azores = try #require(TimeZone(identifier: "Atlantic/Azores"))
+        let there = DayBoundary(timeZone: azores)
+        let twice = try there.startOfDay(for: #require(there.date(fromKey: "2026-10-25")))
+        #expect(DayBandLayout.hours(from: twice, to: there.startOfNextDay(for: twice), timeZone: azores).map(\.hour) == [6, 12, 18])
     }
 }

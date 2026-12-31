@@ -87,6 +87,8 @@ struct CalendarDayCell: View {
                 Text(dayNumber)
                     .font(isToday ? Theme.Typography.footnoteStrong : Theme.Typography.footnote)
                     .foregroundStyle(isToday ? Theme.Colors.onPrimary : Theme.Colors.highlighted)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
                     .frame(width: 25, height: 25)
                     .background(isToday ? Theme.Colors.primary : .clear, in: .circle)
             }

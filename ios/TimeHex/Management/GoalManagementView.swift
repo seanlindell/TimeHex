@@ -5,7 +5,7 @@
 
 import SwiftUI
 
-/// Every active goal, as a list to edit rather than rings to read.
+/// Every active goal, as a list to edit rather than bars to read.
 ///
 /// The Goals tab already shows how today is going; this is the other half —
 /// what the goals actually are. Deleting one here ends it from now on; the days

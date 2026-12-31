@@ -16,7 +16,7 @@ import Observation
 /// cannot compute for itself, since the formula weights each goal and
 /// `GoalProgressView` doesn't carry weights.
 ///
-/// One consequence worth knowing: while a flow is running the per-goal rings
+/// One consequence worth knowing: while a flow is running the per-goal bars
 /// are ahead of the headline percentage, which only catches up once the flow is
 /// stopped and becomes an entry. That is the same lag the web has.
 ///
@@ -50,7 +50,7 @@ final class GoalProgressStore {
         !connectivity.isOnline || loadError?.isOffline == true
     }
 
-    /// How many goals are currently met — the headline the rings summarize.
+    /// How many goals are currently met — the headline above the bars.
     var metCount: Int {
         goals.filter(\.status.isMet).count
     }

@@ -119,7 +119,7 @@ struct GoalRow: View {
     }
 
     private var amount: some View {
-        let tracked = Text(DurationFormatter.compact(seconds: duration))
+        let tracked = Text(GoalWidgetFormatting.compactTime(seconds: duration))
             .foregroundStyle(Theme.Colors.highlighted)
             .bold()
         return Text("\(tracked)\(GoalTarget.suffix(minimum: minimum, maximum: maximum))")
@@ -138,7 +138,7 @@ struct GoalRow: View {
     }
 
     private var spoken: String {
-        var parts = [name, DurationFormatter.compact(seconds: duration) + GoalTarget.suffix(minimum: minimum, maximum: maximum)]
+        var parts = [name, GoalWidgetFormatting.compactTime(seconds: duration) + GoalTarget.suffix(minimum: minimum, maximum: maximum)]
         parts.append(GoalStanding(status: status, duration: duration, minimum: minimum, maximum: maximum).text)
         switch status {
         case .fail: parts.append("missed")
@@ -191,9 +191,9 @@ nonisolated struct GoalStanding {
         if status == .complete {
             text = "Met"
         } else if let maximum, duration > maximum {
-            text = "\(DurationFormatter.compact(seconds: duration - maximum)) over"
-        } else if let minimum {
-            text = "\(DurationFormatter.compact(seconds: minimum - duration)) \(status == .fail ? "short" : "to go")"
+            text = "\(GoalWidgetFormatting.compactDelta(seconds: duration - maximum)) over"
+        } else if let minimum, minimum > 0 {
+            text = "\(GoalWidgetFormatting.compactDelta(seconds: minimum - duration)) \(status == .fail ? "short" : "to go")"
         } else {
             text = "Open"
         }
@@ -220,18 +220,19 @@ nonisolated struct GoalBarLayout: Equatable {
     }
 }
 
-/// Describes a goal's window in words, after the time tracked toward it.
+/// Describes a goal's window in words, after the time tracked toward it. A
+/// minimum of zero is none (a new goal starts with it); a maximum of zero is a cap.
 nonisolated enum GoalTarget {
     static func suffix(minimum: Double?, maximum: Double?) -> String {
-        switch (minimum, maximum) {
+        switch (minimum.flatMap { $0 > 0 ? $0 : nil }, maximum) {
         case let (minimum?, maximum?) where minimum == maximum:
-            " of exactly \(DurationFormatter.compact(seconds: minimum))"
+            " of exactly \(GoalWidgetFormatting.compactTime(seconds: minimum))"
         case let (minimum?, maximum?):
-            " of \(DurationFormatter.compact(seconds: minimum)) to \(DurationFormatter.compact(seconds: maximum))"
+            " of \(GoalWidgetFormatting.compactTime(seconds: minimum)) to \(GoalWidgetFormatting.compactTime(seconds: maximum))"
         case let (minimum?, nil):
-            " of \(DurationFormatter.compact(seconds: minimum))"
+            " of \(GoalWidgetFormatting.compactTime(seconds: minimum))"
         case let (nil, maximum?):
-            " of \(DurationFormatter.compact(seconds: maximum)) max"
+            " of \(GoalWidgetFormatting.compactTime(seconds: maximum)) max"
         case (nil, nil):
             // A goal can leave a day without a target (weekends, say).
             ", no target"

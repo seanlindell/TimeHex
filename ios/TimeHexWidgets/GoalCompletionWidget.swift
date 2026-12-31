@@ -83,7 +83,7 @@ struct GoalCompletionWidgetView: View {
                 } else {
                     LazyVGrid(
                         columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: plan.columns),
-                        spacing: 5
+                        spacing: 4
                     ) {
                         ForEach(goals.prefix(plan.visibleCount)) { goal in
                             MediumGoalCell(goal: goal, isAccented: isAccented)
@@ -162,7 +162,7 @@ struct GoalCompletionWidgetView: View {
                 availableSize: proxy.size,
                 dynamicTypeSize: dynamicTypeSize
             )
-            let rowSpacing: CGFloat = dynamicTypeSize.isAccessibilitySize ? 10 : 8
+            let rowSpacing: CGFloat = dynamicTypeSize.isAccessibilitySize ? 10 : 5
 
             VStack(alignment: .leading, spacing: 0) {
                 largeHeader

@@ -62,15 +62,17 @@ struct ScoreSummary: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
             : AnyLayout(HStackLayout(spacing: 20))
 
+        let size = min(width, 200)
+
         layout {
-            HexScore(percentage: percentage, width: min(width, 200), lineWidth: min(width, 200) * 0.08) {
+            HexScore(percentage: percentage, width: size, lineWidth: size * 0.08) {
                 Text(ScoreText.short(percentage))
-                    .font(.custom(ManropeWeight.heavy.rawValue, fixedSize: min(width, 200) * 0.235))
+                    .font(.custom(ManropeWeight.heavy.rawValue, fixedSize: size * 0.235))
                     .tracking(-1)
                     .foregroundStyle(Theme.Colors.highlighted)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
-                    .padding(.horizontal, width * 0.16)
+                    .padding(.horizontal, size * 0.16)
             }
 
             VStack(alignment: .leading, spacing: 4) {

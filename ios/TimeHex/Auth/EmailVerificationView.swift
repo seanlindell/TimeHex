@@ -140,6 +140,7 @@ struct EmailVerificationView: View {
                     Task { await session.signOut() }
                 }
                 .font(Theme.Typography.footnote)
+                .foregroundStyle(Theme.Colors.error)
                 .disabled(session.isVerifyingEmail || session.isResendingVerification)
             }
         }

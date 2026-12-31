@@ -78,6 +78,12 @@ final class TrackingStore {
         return flow.tags.compactMap { byId[$0] }
     }
 
+    /// The view's clock ticks once a minute, so just after midnight it can
+    /// still read yesterday while `entries` are already the new day's.
+    func clamped(_ now: Date) -> Date {
+        max(now, displayedDay ?? now)
+    }
+
     /// Everything tracked today, including what today owns of the running flow
     /// so far. The entries arrive already cut to that.
     func trackedToday(
@@ -85,9 +91,7 @@ final class TrackingStore {
         boundary: DayBoundary,
         fillType: UserSettings.EntryFillType
     ) -> TimeInterval {
-        // The view's clock ticks once a minute, so just after midnight it can
-        // still read yesterday while `entries` are already the new day's.
-        let now = max(now, displayedDay ?? now)
+        let now = clamped(now)
         return entries.reduce(0) { $0 + $1.ownedDuration }
             + flow.ownedElapsed(asOf: now, dayStart: boundary.startOfDay(for: now), fillType: fillType)
     }

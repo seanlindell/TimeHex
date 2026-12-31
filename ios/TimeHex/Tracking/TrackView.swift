@@ -198,23 +198,27 @@ struct TrackView: View {
     /// minute: a second is a hundredth of a point on it.
     private var dayBand: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
-            let start = timeZoneStore.dayBoundary.startOfDay(for: context.date)
+            let now = store.clamped(context.date)
+            let start = timeZoneStore.dayBoundary.startOfDay(for: now)
             DayBand(
-                blocks: store.entries.map(DayBandBlock.init(entry:)) + runningBlock(from: start, to: context.date),
+                blocks: store.entries.map(DayBandBlock.init(entry:)) + runningBlock(from: start, to: now),
                 dayStart: start,
                 dayEnd: timeZoneStore.dayBoundary.startOfNextDay(for: start),
                 timeZone: timeZone,
-                now: context.date
+                now: now
             )
         }
     }
 
+    /// The part of the running timer that is today's, by the account's rule for
+    /// entries that cross midnight, so the band agrees with the total above it.
     private func runningBlock(from dayStart: Date, to now: Date) -> [DayBandBlock] {
-        guard store.flow.isRunning, let start = store.flow.startDate, now > max(start, dayStart) else { return [] }
+        let owned = store.flow.ownedElapsed(asOf: now, dayStart: dayStart, fillType: settingsStore.entryFillType)
+        guard store.flow.isRunning, owned > 0 else { return [] }
         let block = DayBandBlock(
             // No entry has it: the server's ids start at 1.
             id: 0,
-            start: max(start, dayStart),
+            start: now.addingTimeInterval(-owned),
             end: now,
             code: store.flow.timeBucketCode ?? "—",
             name: store.flow.timeBucketName ?? "No bucket",

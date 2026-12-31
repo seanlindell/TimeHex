@@ -134,13 +134,12 @@ struct SplitFlowSheet: View {
     }
 
     private var quickOffsetRow: some View {
-        HStack(spacing: 8) {
+        FlowLayout(spacing: 8) {
             ForEach(quickOffsets, id: \.self) { minutes in
                 Button("\(minutes)m ago") {
                     splitPoint = now.addingTimeInterval(-Double(minutes * 60))
                 }
                 .buttonStyle(.themed(.quiet))
-                .font(Theme.Typography.footnote)
             }
         }
     }

@@ -30,7 +30,7 @@ nonisolated struct DayComposite: Decodable, Hashable, Sendable {
         entries.reduce(0) { $0 + $1.duration }
     }
 
-    /// Time per bucket, largest first — the doughnut the web draws on its day
+    /// Time per bucket, largest first — what the web lists on its day
     /// page. Entries whose bucket was hard-deleted collapse into one
     /// "No bucket" slice rather than one slice each.
     var bucketTotals: [BucketSlice] {

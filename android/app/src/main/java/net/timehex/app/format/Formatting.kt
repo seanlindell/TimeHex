@@ -3,6 +3,7 @@ package net.timehex.app.format
 import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /**
@@ -34,6 +35,15 @@ object DurationFormatter {
             else -> "${hours}h ${minutes}m"
         }
     }
+
+    /** [compact], with seconds below a minute, as the web's `formatHoursMinutes`: 20 seconds is not "0m". */
+    fun readable(seconds: Double): String {
+        val whole = seconds.coerceAtLeast(0.0).toLong()
+        return if (whole in 1..59) "${whole}s" else compact(seconds)
+    }
+
+    /** A gap that is there, however small: half a second over is "1s", never "0m". */
+    fun gap(seconds: Double): String = if (seconds > 0 && seconds < 60) readable(ceil(seconds)) else compact(seconds)
 }
 
 /**

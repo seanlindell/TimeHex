@@ -319,8 +319,8 @@ struct GoalBucketPicker: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func section(_ title: String, buckets: [Bucket]) -> some View {
-        Section(title) {
+    private func section(_ title: LocalizedStringKey, buckets: [Bucket]) -> some View {
+        Section(heading: title) {
             ForEach(buckets) { bucket in
                 Button {
                     toggle(bucket.id)

@@ -138,7 +138,6 @@ struct ColorField: View {
                 colorHex = Color.randomBucketHex()
             }
             .buttonStyle(.themed(.quiet))
-            .font(Theme.Typography.footnote)
         }
         .onAppear {
             if Color(hex: colorHex) == nil {

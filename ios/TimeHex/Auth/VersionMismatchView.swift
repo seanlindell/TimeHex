@@ -60,6 +60,7 @@ struct VersionMismatchView: View {
                     Button("Sign out", role: .destructive) {
                         Task { await session.signOut() }
                     }
+                    .foregroundStyle(Theme.Colors.error)
                 }
             }
             .padding(Theme.Metrics.contentPadding)

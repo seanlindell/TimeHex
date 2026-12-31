@@ -61,6 +61,25 @@ nonisolated enum DayBandLayout {
         return placed
     }
 
+    /// The block under a finger, or the nearest one within reach of it: a short
+    /// entry can be two points wide. Among blocks at the same time, the lane
+    /// under the finger decides (`touch.y` runs from 0 to 1).
+    static func hit(_ blocks: [DayBandBlock], at touch: CGPoint, reach: CGFloat, bounds: (DayBandBlock) -> ClosedRange<CGFloat>) -> Int? {
+        let lanes = lanes(for: blocks)
+        func gap(_ value: CGFloat, _ range: ClosedRange<CGFloat>) -> CGFloat {
+            max(range.lowerBound - value, value - range.upperBound, 0)
+        }
+        return blocks
+            .map { block in
+                let lane = lanes[block.id] ?? Lane(index: 0, count: 1)
+                let rows = CGFloat(lane.index) / CGFloat(lane.count) ... CGFloat(lane.index + 1) / CGFloat(lane.count)
+                return (id: block.id, across: gap(touch.x, bounds(block)), down: gap(touch.y, rows))
+            }
+            .filter { $0.across < reach }
+            .min { ($0.across, $0.down) < ($1.across, $1.down) }?
+            .id
+    }
+
     /// The instants of the day's sixth hours (6, 12 and 18), counted by quarters
     /// of an hour: a clock change moves the full hours off the ones from midnight.
     static func hours(from start: Date, to end: Date, timeZone: TimeZone) -> [(date: Date, hour: Int)] {
@@ -69,7 +88,7 @@ nonisolated enum DayBandLayout {
         return stride(from: start.timeIntervalSince1970, to: end.timeIntervalSince1970, by: 900).compactMap { seconds in
             let date = Date(timeIntervalSince1970: seconds)
             let parts = calendar.dateComponents([.hour, .minute], from: date)
-            guard parts.minute == 0, let hour = parts.hour, hour % 6 == 0, date > start else { return nil }
+            guard parts.minute == 0, let hour = parts.hour, hour > 0, hour % 6 == 0 else { return nil }
             return (date, hour)
         }
     }
@@ -109,14 +128,14 @@ struct DayBand: View {
                 strip(width: geometry.size.width)
                     .contentShape(.rect)
                     .onTapGesture { point in
-                        let hit = block(at: point.x, width: geometry.size.width)
+                        let hit = block(at: point, width: geometry.size.width)
                         selected = hit == selected ? nil : hit
                     }
                     .simultaneousGesture(
                         DragGesture(minimumDistance: 14)
                             .onChanged { drag in
                                 guard abs(drag.translation.width) > abs(drag.translation.height),
-                                      let hit = block(at: drag.location.x, width: geometry.size.width) else { return }
+                                      let hit = block(at: drag.location, width: geometry.size.width) else { return }
                                 selected = hit
                             }
                     )
@@ -153,7 +172,7 @@ struct DayBand: View {
                 Color.bucket(block.colorHex)
                     .overlay(alignment: .bottomLeading) {
                         if blockWidth > 44 {
-                            blockLabel(block, isWhole: lane.count == 1)
+                            blockLabel(block, showsTime: lane.count == 1 && blockWidth > 62)
                         }
                     }
                     .frame(width: blockWidth, height: lane.count == 1 ? height : height - 1.5)
@@ -173,11 +192,11 @@ struct DayBand: View {
         .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.Colors.border, lineWidth: 1))
     }
 
-    private func blockLabel(_ block: DayBandBlock, isWhole: Bool) -> some View {
+    private func blockLabel(_ block: DayBandBlock, showsTime: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(block.code)
                 .font(.custom(ManropeWeight.heavy.rawValue, fixedSize: 13))
-            if isWhole {
+            if showsTime {
                 Text(DurationFormatter.compact(seconds: block.duration))
                     .font(.custom(ManropeWeight.semibold.rawValue, fixedSize: 10.5))
             }
@@ -226,16 +245,10 @@ struct DayBand: View {
         CGFloat(date.timeIntervalSince(span.lowerBound) / span.upperBound.timeIntervalSince(span.lowerBound))
     }
 
-    /// The block under a finger, or the nearest one within reach of it: a short
-    /// entry can be two points wide.
-    private func block(at touch: CGFloat, width: CGFloat) -> Int? {
-        func distance(_ block: DayBandBlock) -> CGFloat {
-            let start = position(block.start) * width
-            let end = position(block.end) * width
-            return touch < start ? start - touch : max(0, touch - end)
+    private func block(at touch: CGPoint, width: CGFloat) -> Int? {
+        DayBandLayout.hit(blocks, at: CGPoint(x: touch.x, y: touch.y / 64), reach: 16) { block in
+            position(block.start) * width ... max(position(block.start), position(block.end)) * width
         }
-        guard let nearest = blocks.min(by: { distance($0) < distance($1) }), distance(nearest) < 16 else { return nil }
-        return nearest.id
     }
 
     private func clock(_ date: Date) -> String {

@@ -43,7 +43,7 @@ struct MediumGoalCell: View {
     var body: some View {
         let summary = GoalWidgetFormatting.statusSummary(for: goal)
 
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 1) {
             HStack(spacing: 4) {
                 Text(goal.code)
                     .font(Theme.Typography.manrope(11, .heavy, relativeTo: .caption2))
@@ -106,7 +106,7 @@ struct LargeGoalRow: View {
     }
 
     private func standardLayout(summary: GoalWidgetFormatting.StatusSummary) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 1) {
             HStack(spacing: 6) {
                 BucketDot(colorHex: goal.colorHex, size: 7)
                     .widgetAccentable()
