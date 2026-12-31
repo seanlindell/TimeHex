@@ -2,7 +2,7 @@
 	<LegalPage title="Terms of Service">
 		<p>
 			These terms govern your use of the hosted TimeHex service at {{ legalDetails.domain }}, including its website,
-			its API and the TimeHex iOS app (together, "the service"). TimeHex is operated by {{ legalDetails.operator }}
+			its API, and the TimeHex iOS and Android apps (together, "the service"). TimeHex is operated by {{ legalDetails.operator }}
 			("we", "us"). By creating an account or using the service, you agree to these terms. If you do not agree, do
 			not use the service.
 		</p>
@@ -32,7 +32,7 @@
 			<p>
 				The time entries, buckets, tags, goals and other content you put into TimeHex belong to you. You give us
 				permission to store, process and display that content only to run the service for you. We do not sell it
-				and we do not use it for advertising. The <NuxtLink to="/privacy">Privacy Policy</NuxtLink> explains what
+				and we do not use it for advertising. The <NuxtLink :to="legalLink('/privacy')">Privacy Policy</NuxtLink> explains what
 				we collect and how long we keep it.
 			</p>
 		</section>
@@ -61,7 +61,7 @@
 				period until you cancel it, and cancelling stops the next renewal.
 			</p>
 			<p>
-				Every payment is covered by our <NuxtLink to="/refund">30-day money-back guarantee</NuxtLink>.
+				Every payment is covered by our <NuxtLink :to="legalLink('/refund')">30-day money-back guarantee</NuxtLink>.
 			</p>
 		</section>
 
@@ -124,7 +124,7 @@
 			<p>
 				Questions about these terms go to
 				<a :href="`mailto:${legalDetails.supportEmail}`">{{ legalDetails.supportEmail }}</a>. See the
-				<NuxtLink to="/contact">Contact page</NuxtLink> for other ways to reach us.
+				<NuxtLink :to="legalLink('/contact')">Contact page</NuxtLink> for other ways to reach us.
 			</p>
 		</section>
 	</LegalPage>
@@ -137,4 +137,6 @@
 definePageMeta({
 	layout: "auth",
 });
+
+const { legalLink } = useLegalView();
 </script>

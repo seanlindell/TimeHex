@@ -68,8 +68,7 @@ export const JOBS = [
 			{ name: "Dev server check", run: "pnpm test:dev" },
 			{
 				name: "Browser tests",
-				// CI's two workers suit GitHub's small runners; use half this machine's cores.
-				run: "pnpm test:e2e --workers=50%",
+				run: "pnpm test:e2e",
 				env: { NODE_OPTIONS: "--max-old-space-size=4096" },
 			},
 		],
@@ -89,6 +88,8 @@ export const JOBS = [
 			},
 			{ name: "SwiftFormat (lint only)", run: "swiftformat --lint .", cwd: "ios" },
 			{
+				// ios-ci.yml adds `-parallel-testing-enabled NO` for GitHub's small runner. Not
+				// here: with it Xcode tests in the simulator itself, which may be in use.
 				name: "Build & run unit tests",
 				run: "xcodebuild -project TimeHex.xcodeproj -scheme TimeHex -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath DerivedData -skip-testing:TimeHexUITests test | xcbeautify",
 				cwd: "ios",

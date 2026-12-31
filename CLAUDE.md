@@ -18,7 +18,7 @@ pnpm test:integration:watch # The same suite in watch mode
 pnpm test:e2e         # Build, then run the Playwright browser suite (see Testing and local environments)
 pnpm test:e2e:only    # The browser suite against the last build, without rebuilding
 pnpm test:dev         # Boot `nuxt dev` and check its pages hydrate (see The dev-server check)
-pnpm ci:local         # Run every CI job the commit needs here, and post the results on GitHub (see Running CI)
+pnpm ci:local         # Run the commit's CI jobs on this machine, for when GitHub can't (see Running CI)
 pnpm prettier . --write  # Format all files
 
 pnpm api:contract         # Record the API's shape after changing it (see Architecture → API versioning)
@@ -42,8 +42,8 @@ When a change touches `extension/` or `shared/triggers/`, run the extension's
 *Browser extension* under Architecture.
 
 `docker compose up -d --build` is the self-host path: `Dockerfile` builds the
-app into a runtime image holding only `.output/`, `drizzle/` and
-`THIRD_PARTY_NOTICES.md`, and
+app into a runtime image holding only `.output/`, `drizzle/`, `LICENSE`,
+`NOTICE` and `THIRD_PARTY_NOTICES.md`, and
 `docker-compose.yml` runs it against a `postgres:17-alpine` service, wired to
 `.env` (see the README, *Self-hosting with Docker Compose*). The image's
 `HEALTHCHECK` calls `GET /api/health` (LS Layerbase's health probe over
@@ -270,17 +270,46 @@ and `snapshots:` sections of `pnpm-lock.yaml` and run `pnpm install`, which
 re-resolves just that subtree. `pnpm update` rewrites unrelated `package.json`
 ranges on pnpm 9, and `pnpm.overrides` does not move a stale snapshot.
 
+### The heavy-work lock
+
+`pnpm test:e2e`, `test:e2e:only` and `test:dev` run one at a time on a machine:
+each takes `~/.timehex-hackathon/heavy.lock` through `scripts/heavy-lock.mjs`,
+and a second one waits. A browser suite next to an Xcode build overloads the
+machine, and then both fail on timeouts. Run other heavy work, an `xcodebuild`
+or a Gradle build, under the same lock:
+
+```bash
+node scripts/heavy-lock.mjs xcodebuild ...
+```
+
+- A run may wait several minutes before it starts, so run it in the background.
+- `lockf -k ~/.timehex-hackathon/heavy.lock pnpm test:e2e` still works: the
+  script sees that its parent holds the lock and does not wait for it.
+- Never run `pnpm ci:local` under this lock. It holds a lock of its own while
+  its browser job waits for this one, so two runs could wait for each other.
+
 ### Running CI
+
+CI runs on GitHub, on every pull request and every push to `main`:
+`.github/workflows/ci.yml`, plus `ios-ci.yml` and `android-ci.yml` when the
+files they cover change. **Every job that runs has to pass on a pull request's
+final commit before you hand it to the user or merge it, and again after any
+later push.** `gh pr checks <number>` lists them. A skipped job has tested
+nothing.
+
+A workflow on a pull request from a fork waits until the user approves the run.
+Never approve one yourself: it runs somebody else's code.
+
+#### When GitHub can't run it
 
 ```bash
 git push && pnpm ci:local
 ```
 
-CI runs on our own machine for now; the GitHub jobs are switched off. **Run
-this on the final commit of every pull request before handing it to the user or
-merging it, and again after any later push.** It takes about five minutes, or
-longer with the iOS job, so run it in the background. While it is in use,
-"CI runs …" anywhere in this file means this command.
+This runs the same jobs on our own machine. Use it when GitHub's runners are
+down or badly delayed, when the account can't start jobs, or to find a failure
+before you push. It takes about five minutes, or longer with the iOS job, so run
+it in the background.
 
 - It tests the **commit**, not your working tree: a clean checkout of `HEAD` (or
   of the commit you name), merged with `origin/main` as GitHub does it, without
@@ -288,8 +317,8 @@ longer with the iOS job, so run it in the background. While it is in use,
 - It runs the jobs the changed files call for, or all of them with `--all`.
 - It posts each job on the commit as a GitHub status named `Local CI / …`,
   which the pull request lists with its checks. The commit must be pushed
-  first. A pull request without those statuses on its latest commit, or with
-  one still pending or in error, has not been tested.
+  first. When you hand over a pull request on these instead of GitHub's jobs,
+  say so.
 - The Android job needs JDK 17 in `JAVA_HOME` and the Android SDK in
   `ANDROID_HOME`, with the platform and build tools `android-ci.yml` installs
   (`android/README.md`). Both pass through from the shell that starts the run.
@@ -298,16 +327,17 @@ longer with the iOS job, so run it in the background. While it is in use,
 - Logs, and Playwright's traces when a test fails or is flaky, are under
   `~/.timehex-ci/results/`. A status that says `flaky` passed only on a retry:
   find out why instead of ignoring it.
+- It can't show a problem that only appears on Linux or on the Node version in
+  `.node-version`.
 
 The jobs are listed in `scripts/ci-jobs.mjs`, and
 `test/scripts/ciJobs.test.ts` fails when `.github/workflows/` has a job that is
-missing there, or one that runs on GitHub regardless of the switch. It does not
-compare the steps, so change those in both places. What a local run cannot show
-is a problem that only appears on Linux or on the Node version in
-`.node-version`; for that, start the workflow by hand
-(`gh workflow run ci.yml --ref <branch>`), which works whenever the account has
-Actions minutes left. To move CI back to GitHub, set the repository variable:
-`gh variable set RUN_GITHUB_CI --body true`.
+missing there. It does not compare the steps, so change those in both places.
+
+To switch the GitHub jobs off for a while, set the repository variable:
+`gh variable set RUN_GITHUB_CI --body false`. Any other value, or none, leaves
+them on. It has to work that way round because GitHub passes no repository
+variables to pull requests from forks; the same test checks it.
 
 ### Ports
 
@@ -517,7 +547,7 @@ The flow is **endpoint → service → repository → db**:
 
 **Legal pages** — `/terms`, `/privacy`, `/refund` and `/contact` (#124) are public: the `auth` layout and no middleware, so neither a guest nor a signed-in user is redirected. They share `LegalPage.vue`, and every fact about who runs the hosted service (the operator, which must match the Paddle account exactly, the support address, the hosting provider, the backup retention, the last-updated date) lives once in `app/utils/legal.ts`. Change a policy's wording there and bump `lastUpdated`. The refund guarantee stays unconditional — `test/legal/legalPages.test.ts` fails on a qualifier — and the privacy policy has to keep matching what the schema stores and what `UserService.deleteAccount` removes. Any change to what the app keeps in the browser (a cookie added, removed, or given a new purpose or lifetime; a localStorage or sessionStorage key added, removed, or holding something new) updates the privacy policy's *Cookies and local storage* section and `lastUpdated` in the same change. `test/legal/browserStorage.test.ts` fails when the source writes a cookie or storage key missing from its list, or when the policy no longer mentions what the list expects. It counts only plain writes whose name it can read, so that harmless code never fails it: an unusual write, a changed lifetime or purpose, and what a dependency stores are yours to check by hand.
 
-**Landing and pricing pages** — `/` and `/pricing` (#123) use the `public` layout (`PublicHeader`, `PublicFooter`; the legal pages reuse both). Paddle's domain review reads them, so they describe only what the app does today. Both are off unless `NUXT_PUBLIC_MARKETING_PAGES` is `"true"` (runtime config, so no rebuild; read it with `useMarketingPages()`): `/` is then a short welcome, `/pricing` a 404, and nothing may link to it or name the price, so put any new pricing text behind the same check. Paddle's review needs them on. The browser suite runs with them on, and one test in `e2e/landing.spec.ts` covers them off. The price lives once in `app/utils/pricing.ts`; the payment answers on `/pricing` restate `/terms` and `/refund`, and `test/legal/pricing.test.ts` fails when they part. There is no checkout until #133, so the page says subscriptions aren't open; #133, the App Store release and the public source release (#125) each have a sentence there to replace. `useSignupsOpen()` hides the signup buttons on an instance that refuses signups. The screenshots (`app/assets/screenshots`, a light and a dark file each, shown by `PublicScreenshot`) are the real web and iOS apps on a scratch database of invented data: retake them when those screens change, and never from a real account. A new public page also goes into `ANONYMOUS_PUBLIC_PAGES` (`server/utils/requestSecurity.ts`).
+**Landing and pricing pages** — `/` and `/pricing` (#123) use the `public` layout (`PublicHeader`, `PublicFooter`; the legal pages reuse both). Paddle's domain review reads them, so they describe only what the app does today. Both are off unless `NUXT_PUBLIC_MARKETING_PAGES` is `"true"` (runtime config, so no rebuild; read it with `useMarketingPages()`): `/` is then a short welcome, `/pricing` a 404, and nothing may link to it or name the price, so put any new pricing text behind the same check. Paddle's review needs them on. The browser suite runs with them on, and one test in `e2e/landing.spec.ts` covers them off. The price lives once in `app/utils/pricing.ts`; the payment answers on `/pricing` restate `/terms` and `/refund`, and `test/legal/pricing.test.ts` fails when they part. There is no checkout until #133, so the page says subscriptions aren't open; #133 and the App Store release each have a sentence there to replace. Both pages link to the source code through `sourceCodeUrl` (`app/utils/sourceCode.ts`). `useSignupsOpen()` hides the signup buttons on an instance that refuses signups. The screenshots (`app/assets/screenshots`, a light and a dark file each, shown by `PublicScreenshot`) are the real web and iOS apps on a scratch database of invented data: retake them when those screens change, and never from a real account. A new public page also goes into `ANONYMOUS_PUBLIC_PAGES` (`server/utils/requestSecurity.ts`).
 
 When adding a feature, work bottom-up: add the repository method(s) → the service method (logic + model mapping) → register anything new in the container → call the service from a thin endpoint → type the frontend call. Use an existing slice (e.g. `TagService`/`TagRepository`, `BucketService`, `EntryService`) as a template.
 
@@ -675,7 +705,7 @@ The procedure is the **`review-loop` skill** (`/review-loop` in Claude Code, `$r
 - **OpenAI models** (Codex, GPT) request the review from **Claude Opus 5** — `claude -p --model claude-opus-5 --permission-mode plan`, or the newest available Opus model if that exact version is unavailable.
 - `<sha>` is `git merge-base HEAD origin/main` after `git fetch origin main`, **never** `main`: local `main` has been behind the branch's real base before, and a review against it reports other people's work as yours.
 
-Whoever reviews, verify every finding against the code before acting on it — a review comment is a hypothesis about the code, not a fact about it. Address every well-supported finding, rerun `pnpm lint`, `pnpm typecheck`, and `pnpm test`, commit, and run the next pass with the same reviewer; stop only when a pass has no findings or only findings you have already disagreed with and recorded. If a finding should not be implemented because it misreads the code, conflicts with project requirements, or introduces a worse tradeoff, record the reason and surface the disagreement to the user for a decision rather than dropping it silently. Then run `pnpm ci:local` on the reviewed commit (see *Running CI*). Record the review outcome — which model reviewed, how many passes, and the disposition of every finding — in the PR description or a PR comment so the gate is auditable.
+Whoever reviews, verify every finding against the code before acting on it — a review comment is a hypothesis about the code, not a fact about it. Address every well-supported finding, rerun `pnpm lint`, `pnpm typecheck`, and `pnpm test`, commit, and run the next pass with the same reviewer; stop only when a pass has no findings or only findings you have already disagreed with and recorded. If a finding should not be implemented because it misreads the code, conflicts with project requirements, or introduces a worse tradeoff, record the reason and surface the disagreement to the user for a decision rather than dropping it silently. Then make sure CI passes on the reviewed commit (see *Running CI*). Record the review outcome — which model reviewed, how many passes, and the disposition of every finding — in the PR description or a PR comment so the gate is auditable.
 
 ### Skills
 
@@ -683,6 +713,15 @@ The skills this repository relies on are **machine-level**, not checked in: they
 
 - **`review-loop`** — performs the pull request review gate above as a loop until clean, keeping a ledger in `.ai/review-loop.md` and producing the final findings/dispositions report.
 - **`work-finder`** — read-only backlog triage: lists every unblocked quick win and recommends two or three high-benefit bigger issues, scoring bug disruption, end-user value and how many issues each one unblocks. It checks `main`, merged PRs and other worktrees first, because open issues here are often already fixed.
+
+### License and contributions
+
+The code is Apache-2.0, copyright Lindell Solutions LLC (`LICENSE`, `NOTICE`);
+the name and logo are not covered (`TRADEMARK.md`). `LICENSE` stays the
+unmodified standard text, so GitHub recognizes it. A dependency or a bundled
+asset has to be compatible with that license. Outside contributors sign off
+their commits (`CONTRIBUTING.md`). Never add a `Signed-off-by` line on
+somebody's behalf: it is a statement only that person can make.
 
 ### Environment Variables
 

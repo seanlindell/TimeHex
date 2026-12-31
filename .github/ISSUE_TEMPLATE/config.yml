@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/seanlindell/TimeHex/blob/main/SECURITY.md
+    about: Please report vulnerabilities privately, not in an issue.
+  - name: Help with a timehex.net account
+    url: https://timehex.net/contact
+    about: Account, billing, refund and privacy questions about the hosted service.

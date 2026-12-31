@@ -5,7 +5,14 @@
 				<TimeHexLogo class="text-lg" />
 				<p>TimeHex is operated by {{ legalDetails.operator }}.</p>
 			</div>
-			<LegalLinks />
+			<LegalLinks :app-view="appView" />
 		</div>
 	</footer>
 </template>
+
+<script lang="ts" setup>
+defineProps<{
+	/** Keeps legal links in the app view (`?app=1`, #401) when shown inside LegalPage. */
+	appView?: boolean;
+}>();
+</script>

@@ -18,7 +18,9 @@ export default defineConfig({
 	fullyParallel: true,
 	forbidOnly: !!process.env.CI,
 	retries: process.env.CI ? 1 : 0,
-	workers: process.env.CI ? 2 : undefined,
+	// Two everywhere. Playwright's default, half the cores, leaves too little of
+	// the machine for the other agents that share it.
+	workers: 2,
 	reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : [["list"], ["html", { open: "on-failure" }]],
 	use: {
 		// Signup saves the browser's zone as the account's; pinning it is what
