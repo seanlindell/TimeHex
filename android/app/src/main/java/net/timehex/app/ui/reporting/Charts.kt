@@ -14,9 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
@@ -132,13 +130,16 @@ private fun CalendarDayCell(
     }
     // The hexagon is as wide as a seventh of the month, so its number can't grow past it.
     val scale = LocalDensity.current.fontScale
+    val shape = RoundedCornerShape(10.dp)
     Column(
         modifier
             .clickable(role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = label }
             .padding(1.dp)
             // The days around the month can be opened too, so they are set back by their ground and not faded out.
-            .background(if (isInMonth) Color.Transparent else colors.shell, RoundedCornerShape(10.dp))
+            .background(if (isInMonth) Color.Transparent else colors.shell, shape)
+            // Around the day and not on its hexagon, whose outline is the score.
+            .then(if (isToday) Modifier.border(2.dp, colors.primary, shape) else Modifier)
             .padding(vertical = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(1.dp),
@@ -151,16 +152,11 @@ private fun CalendarDayCell(
                     lineHeight = (18 * scale.coerceAtMost(1.15f) / scale).sp,
                     fontWeight = if (isToday) FontWeight.ExtraBold else FontWeight.SemiBold,
                     color = when {
-                        isToday -> colors.onPrimary
+                        isToday -> colors.primary
                         isInMonth -> colors.highlighted
                         else -> colors.muted
                     },
                     textAlign = TextAlign.Center,
-                    modifier = if (isToday) {
-                        Modifier.background(colors.primary, CircleShape).size(26.dp).wrapContentHeight()
-                    } else {
-                        Modifier
-                    },
                 )
             }
         }

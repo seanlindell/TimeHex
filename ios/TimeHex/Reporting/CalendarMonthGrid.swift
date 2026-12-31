@@ -104,7 +104,6 @@ struct CalendarDayCell: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.65)
                     .frame(width: 25, height: 25)
-                    .background(isToday ? Theme.Colors.primary : .clear, in: .circle)
             }
 
             // Every cell keeps the same height whether or not it has a
@@ -119,16 +118,26 @@ struct CalendarDayCell: View {
         .frame(maxWidth: .infinity)
         // The days around the month can be opened too, so they are set back by
         // their ground and not faded out.
-        .background(isInMonth ? .clear : Theme.Colors.shell, in: RoundedRectangle(cornerRadius: 10).inset(by: 1))
+        .background(isInMonth ? .clear : Theme.Colors.shell, in: cellShape)
+        // Around the day and not on its hexagon, whose outline is the score.
+        .overlay {
+            if isToday {
+                cellShape.strokeBorder(Theme.Colors.primary, lineWidth: 2)
+            }
+        }
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(accessibilityLabel))
         .accessibilityAddTraits(.isButton)
     }
 
+    private var cellShape: some InsettableShape {
+        RoundedRectangle(cornerRadius: 10).inset(by: 1)
+    }
+
     private var numberColor: Color {
         if isToday {
-            return Theme.Colors.onPrimary
+            return Theme.Colors.primary
         }
         return isInMonth ? Theme.Colors.highlighted : Theme.Colors.muted
     }
