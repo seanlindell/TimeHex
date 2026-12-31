@@ -38,19 +38,24 @@ struct ServerPickerView: View {
                         .font(Theme.Typography.footnote)
                         .foregroundStyle(Theme.Colors.muted)
                 } header: {
-                    Text("Current server")
+                    SectionHeading(title: "Current server")
                 }
 
                 Section {
-                    TextField("timehex.example.com", text: $address)
-                        .textContentType(.URL)
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .focused($isAddressFocused)
-                        .submitLabel(.go)
-                        .onSubmit { attemptSwitch() }
-                        .disabled(isBusy)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Server address")
+                            .font(Theme.Typography.footnoteStrong)
+                            .foregroundStyle(Theme.Colors.text)
+                        TextField("timehex.example.com", text: $address)
+                            .textContentType(.URL)
+                            .keyboardType(.URL)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .focused($isAddressFocused)
+                            .submitLabel(.go)
+                            .onSubmit { attemptSwitch() }
+                            .disabled(isBusy)
+                    }
 
                     if case let .failed(message) = status {
                         Text(message)
@@ -70,7 +75,7 @@ struct ServerPickerView: View {
                     }
                     .disabled(isBusy || address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 } header: {
-                    Text("Self-hosted server")
+                    SectionHeading(title: "Self-hosted server")
                 } footer: {
                     SectionFooter {
                         Text(
