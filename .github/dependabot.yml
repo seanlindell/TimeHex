@@ -12,6 +12,13 @@ updates:
         update-types:
           - minor
           - patch
+    ignore:
+      # 0.6 changes how the session secret is configured, and signup stops
+      # working with the app as it is (#302). Move to it by hand, then remove
+      # this. Security updates still arrive.
+      - dependency-name: nuxt-auth-utils
+        update-types:
+          - version-update:semver-minor
 
   # Covers every workflow in .github/workflows, the iOS one included.
   - package-ecosystem: github-actions
