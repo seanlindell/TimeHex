@@ -92,19 +92,13 @@ struct GoalManagementRow: View {
 
     var body: some View {
         HStack(spacing: Theme.Metrics.rowSpacing) {
-            ChipColumn(code: goal.code, colorHex: goal.color)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(goal.name)
-                    .foregroundStyle(Theme.Colors.highlighted)
-                    .lineLimit(1)
-
+            CatalogRow(name: goal.name) {
+                ChipColumn(code: goal.code, colorHex: goal.color)
+            } detail: {
                 Text(goal.weight.formatted(.percent.precision(.fractionLength(0 ... 2))) + " weight")
                     .font(Theme.Typography.caption)
                     .foregroundStyle(Theme.Colors.muted)
             }
-
-            Spacer(minLength: 8)
 
             if goal.favorite {
                 Image(systemName: "star.fill")

@@ -17,6 +17,8 @@ struct IdentityFields: View {
     @Binding var code: String
     @Binding var colorHex: String
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     static func nameTooLong(_ name: String) -> Bool {
         name.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars.count > 255
     }
@@ -55,10 +57,39 @@ struct IdentityFields: View {
     /// The label stays beside the value, so a filled field still says what it is.
     private func field(_ title: LocalizedStringKey, @ViewBuilder input: () -> some View) -> some View {
         LabeledContent {
-            input().multilineTextAlignment(.trailing)
+            input().multilineTextAlignment(typeSize.isAccessibilitySize ? .leading : .trailing)
         } label: {
             Text(title).accessibilityHidden(true)
         }
+    }
+}
+
+/// A bucket, tag or goal in its list: the chip beside the name, or above it at
+/// the largest text sizes, where a name beside it would have no room.
+struct CatalogRow<Chip: View, Detail: View>: View {
+    let name: String
+    @ViewBuilder var chip: Chip
+    @ViewBuilder var detail: Detail
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let isLarge = typeSize.isAccessibilitySize
+        let layout = isLarge
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(spacing: Theme.Metrics.rowSpacing))
+
+        layout {
+            chip
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name)
+                    .foregroundStyle(Theme.Colors.highlighted)
+                    .lineLimit(isLarge ? nil : 1)
+                detail
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(.rect)
     }
 }
 

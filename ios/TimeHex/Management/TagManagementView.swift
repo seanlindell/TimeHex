@@ -63,15 +63,10 @@ struct TagManagementView: View {
                     Button {
                         editing = .existing(tag)
                     } label: {
-                        HStack(spacing: Theme.Metrics.rowSpacing) {
+                        CatalogRow(name: tag.name) {
                             TagChip(code: tag.code, colorHex: tag.color)
                                 .frame(minWidth: chipWidth, alignment: .leading)
-                            Text(tag.name)
-                                .foregroundStyle(Theme.Colors.highlighted)
-                                .lineLimit(1)
-                            Spacer(minLength: 8)
-                        }
-                        .contentShape(Rectangle())
+                        } detail: {}
                     }
                     .buttonStyle(.plain)
                     .disabled(!store.canEdit)

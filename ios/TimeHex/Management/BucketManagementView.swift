@@ -217,15 +217,8 @@ struct BucketManagementRow: View {
     let bucket: Bucket
 
     var body: some View {
-        HStack(spacing: Theme.Metrics.rowSpacing) {
+        CatalogRow(name: bucket.name) {
             ChipColumn(code: bucket.code, colorHex: bucket.color)
-
-            Text(bucket.name)
-                .foregroundStyle(Theme.Colors.highlighted)
-                .lineLimit(1)
-
-            Spacer(minLength: 8)
-        }
-        .contentShape(Rectangle())
+        } detail: {}
     }
 }
