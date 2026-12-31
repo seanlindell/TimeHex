@@ -97,6 +97,7 @@ class HistoryScreen(private val model: SignedInModel) : Screen() {
                             title = store.month.format(DateTimeFormatter.ofPattern("LLLL yyyy", LocalConfiguration.current.locales[0])),
                             average = store.averagePercentage,
                             isLoading = store.isLoading,
+                            failed = store.loadError != null,
                             onPrevious = { scope.launch { store.showMonth(-1) } },
                             onNext = { scope.launch { store.showMonth(1) } },
                         )
@@ -127,7 +128,7 @@ class HistoryScreen(private val model: SignedInModel) : Screen() {
     }
 
     @Composable
-    private fun MonthHeader(title: String, average: Double?, isLoading: Boolean, onPrevious: () -> Unit, onNext: () -> Unit) {
+    private fun MonthHeader(title: String, average: Double?, isLoading: Boolean, failed: Boolean, onPrevious: () -> Unit, onNext: () -> Unit) {
         Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
@@ -144,6 +145,7 @@ class HistoryScreen(private val model: SignedInModel) : Screen() {
                                 append(" average completion")
                             }
                             isLoading -> append("Loading…")
+                            failed -> append("Couldn't load this month")
                             else -> append("No goal data this month")
                         }
                     },

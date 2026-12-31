@@ -127,11 +127,18 @@ struct HistoryView: View {
             if let average = store.averagePercentage {
                 Text("\(Text(ScoreText.short(average)).foregroundStyle(Theme.Colors.highlighted).bold()) average completion")
             } else {
-                Text(store.isLoading ? "Loading…" : " ")
+                Text(emptyAverage)
             }
         }
         .font(Theme.Typography.subheadline.monospacedDigit())
         .foregroundStyle(Theme.Colors.muted)
+    }
+
+    private var emptyAverage: LocalizedStringKey {
+        if store.isLoading {
+            return "Loading…"
+        }
+        return store.loadError == nil ? "No goal data this month" : "Couldn't load this month"
     }
 
     private var heatmapSection: some View {

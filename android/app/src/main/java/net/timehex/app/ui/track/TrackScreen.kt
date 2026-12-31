@@ -28,6 +28,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -224,19 +225,22 @@ class TrackScreen(private val model: SignedInModel) : Screen() {
                     color = TimeHexTheme.colors.highlighted,
                 )
             }
+            // After a failed first load the banner says why; an empty day here would say something else.
+            if (store.entries.isEmpty() && !store.hasLoaded && store.loadError != null) return@Column
             Panel {
-                if (store.entries.isEmpty() && (store.hasLoaded || store.loadError == null) && running == null) {
+                if (store.entries.isNotEmpty() || (store.hasLoaded && running != null)) {
+                    DayBand(store.entries.map(DayBandBlock::of) + listOfNotNull(running), now, boundary, now)
+                    store.entries.forEachIndexed { index, entry ->
+                        if (index > 0) RowDivider()
+                        // Keyed by id, so an open menu stays with its entry when a reload changes the list.
+                        key(entry.id) { EntryListRow(entry, boundary, canEdit, nav) }
+                    }
+                } else {
                     Text(
                         if (store.hasLoaded) "Nothing tracked yet today." else "Loading today…",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TimeHexTheme.colors.muted,
                     )
-                } else {
-                    DayBand(store.entries.map(DayBandBlock::of) + listOfNotNull(running), now, boundary, now)
-                    store.entries.forEachIndexed { index, entry ->
-                        if (index > 0) RowDivider()
-                        EntryListRow(entry, boundary, canEdit, nav)
-                    }
                 }
             }
         }
