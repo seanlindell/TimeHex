@@ -2,6 +2,8 @@ package net.timehex.app.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -16,7 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -25,7 +27,6 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import net.timehex.app.api.goal
 import net.timehex.app.format.DurationFormatter
 import net.timehex.app.model.DayGoalStatus
 import net.timehex.app.model.GoalProgress
@@ -84,6 +85,7 @@ fun GoalRow(goal: DayGoalStatus, modifier: Modifier = Modifier) {
  * that means in words. `asteriskReason` says why this day's limits differ from
  * the goal's own; the web keeps it in a tooltip, and a phone has no hover.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GoalRow(
     code: String,
@@ -113,6 +115,7 @@ private fun GoalRow(
     val spoken = listOfNotNull(name, DurationFormatter.compact(duration) + target, standing, phrase, asteriskReason).joinToString(", ")
     val layout = GoalBarLayout.of(duration, minimum, maximum)
     val stacked = LocalDensity.current.fontScale >= STACKING_FONT_SCALE
+    val narrow = LocalConfiguration.current.screenWidthDp < 340
 
     val title: @Composable (Modifier) -> Unit = {
         Text(name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = colors.highlighted, modifier = it)
@@ -138,29 +141,46 @@ private fun GoalRow(
     }
 
     val described = modifier.fillMaxWidth().padding(vertical = 12.dp).clearAndSetSemantics { contentDescription = spoken }
-    if (stacked) {
-        Column(described, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            BucketChip(code, colorHex, size = ChipSize.Compact)
-            title(Modifier)
-            state()
-            UserColorBar(colorHex, layout.fill, marks = layout.marks)
-            amount()
-            reason()
-        }
-    } else {
-        Row(described, horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            ChipColumn(code, colorHex)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    title(Modifier.weight(1f).alignByBaseline())
-                    Row(Modifier.alignByBaseline()) { state() }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    UserColorBar(colorHex, layout.fill, Modifier.weight(1f), layout.marks)
-                    amount()
-                }
-                reason()
+    Column(described, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (stacked) {
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                BucketChip(code, colorHex, size = ChipSize.Compact)
+                state()
+            }
+            title(Modifier.fillMaxWidth())
+        } else {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BucketChip(code, colorHex, size = ChipSize.Compact)
+                title(Modifier.weight(1f))
+                state()
             }
         }
+
+        if (stacked || narrow) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                UserColorBar(colorHex, layout.fill, marks = layout.marks)
+                amount()
+            }
+        } else {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                UserColorBar(colorHex, layout.fill, Modifier.weight(1f), layout.marks)
+                amount()
+            }
+        }
+
+        reason()
     }
 }
