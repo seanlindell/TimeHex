@@ -77,7 +77,7 @@ fun VersionMismatchRoot(session: SessionStore, mismatch: VersionMismatch, isOnli
             }
             TextButton(onClick = { isPickingServer = true }) { Text("Change server", fontWeight = FontWeight.SemiBold) }
             if (session.state != SessionStore.State.SignedOut) {
-                TextButton(onClick = { appScope.launch { session.signOut() } }) { Text("Sign out", color = TimeHexTheme.colors.danger) }
+                TextButton(onClick = { appScope.launch { session.signOut() } }) { Text("Sign out", color = TimeHexTheme.colors.error) }
             }
         }
     }

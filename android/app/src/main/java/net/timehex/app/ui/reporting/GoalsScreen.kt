@@ -4,15 +4,13 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.CircularProgressIndicator
@@ -30,6 +28,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -41,13 +40,17 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import java.time.Instant
+import java.time.format.FormatStyle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import net.timehex.app.model.GoalProgress
 import net.timehex.app.ui.SignedInModel
-import net.timehex.app.ui.components.DayCompletionRing
 import net.timehex.app.ui.components.EmptyState
-import net.timehex.app.ui.components.GoalStatusCard
+import net.timehex.app.ui.components.GoalRow
+import net.timehex.app.ui.components.Panel
+import net.timehex.app.ui.components.RowDivider
+import net.timehex.app.ui.components.ScoreSummary
 import net.timehex.app.ui.components.StatusBanner
 import net.timehex.app.ui.components.dateFormatter
 import net.timehex.app.ui.manage.GoalEditorScreen
@@ -55,9 +58,9 @@ import net.timehex.app.ui.manage.GoalManagementScreen
 import net.timehex.app.ui.manage.GoalOverrideEditorScreen
 import net.timehex.app.ui.nav.Navigator
 import net.timehex.app.ui.nav.Screen
-import java.time.Instant
+import net.timehex.app.ui.theme.TimeHexTheme
 
-/** Today's goals: the overall ring and a card per goal. */
+/** Today's goals: the day's score, then how far each goal has got. */
 class GoalsScreen(private val model: SignedInModel) : Screen() {
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
@@ -112,48 +115,40 @@ class GoalsScreen(private val model: SignedInModel) : Screen() {
                 },
                 modifier = Modifier.fillMaxSize().padding(padding),
             ) {
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(150.dp),
-                    contentPadding = PaddingValues(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxSize(),
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        StatusBanner(store.isOffline, store.hasLoaded, store.loadError) { scope.launch { store.load() } }
-                    }
-                    val percentage = store.dayPercentage
-                    if (store.goals.isNotEmpty() && percentage != null) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
-                                DayCompletionRing(percentage, caption = "Goal Progress")
-                            }
-                        }
-                    }
+                    StatusBanner(store.isOffline, store.hasLoaded, store.loadError) { scope.launch { store.load() } }
                     if (store.goals.isEmpty()) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            if (store.hasLoaded) {
-                                EmptyState(
-                                    "No active goals",
-                                    "A goal groups buckets and gives them a daily minimum or maximum. Add one to start measuring your days.",
-                                ) { TextButton(onClick = { nav.push(GoalEditorScreen(model, null)) }) { Text("Add a goal") } }
-                            } else if (store.loadError == null) {
-                                Box(Modifier.fillMaxWidth().padding(top = 60.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                            }
+                        if (store.hasLoaded) {
+                            EmptyState(
+                                "No active goals",
+                                "A goal groups buckets and gives them a daily minimum or maximum. Add one to start measuring your days.",
+                            ) { TextButton(onClick = { nav.push(GoalEditorScreen(model, null)) }) { Text("Add a goal") } }
+                        } else if (store.loadError == null) {
+                            Box(Modifier.fillMaxWidth().padding(top = 60.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                         }
-                    } else {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(dateFormatter(model.boundary).format(Instant.now()), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                                Text(
-                                    "${store.metCount} of ${store.goals.size} met",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                        items(store.goals, key = { it.goalId }) { goal -> GoalCard(goal, nav) }
+                        return@Column
                     }
+                    Text(
+                        dateFormatter(model.boundary, FormatStyle.LONG).format(Instant.now()),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TimeHexTheme.colors.muted,
+                    )
+                    store.dayPercentage?.let { ScoreSummary(it, store.metCount, store.goals.size) }
+                    Panel(contentPadding = PaddingValues(vertical = 4.dp)) {
+                        store.goals.forEachIndexed { index, goal ->
+                            if (index > 0) RowDivider(Modifier.padding(horizontal = 16.dp))
+                            key(goal.goalId) { GoalListRow(goal, nav) }
+                        }
+                    }
+                    Text(
+                        "Tap a goal to edit it. Touch and hold to change it for today only.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TimeHexTheme.colors.muted,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
                 }
             }
         }
@@ -162,16 +157,15 @@ class GoalsScreen(private val model: SignedInModel) : Screen() {
     /** Tap edits the goal; long-press offers today's override, as iOS's context menu does. */
     @OptIn(ExperimentalFoundationApi::class)
     @Composable
-    private fun GoalCard(goal: GoalProgress, nav: Navigator) {
+    private fun GoalListRow(goal: GoalProgress, nav: Navigator) {
         var menu by remember { mutableStateOf(false) }
         val overrideLabel = if (goal.overrideId == null) "Override today" else "Edit today's override"
         val openOverride = {
             nav.push(GoalOverrideEditorScreen(model, goal.goalId, model.boundary.dayKey(Instant.now()), goal.overrideId))
         }
         Box {
-            GoalStatusCard(
-                goal.code, goal.name, goal.color, goal.status, goal.formattedDuration, goal.fractionOfMinimum,
-                goal.min, goal.max, goal.asteriskReason,
+            GoalRow(
+                goal,
                 modifier = Modifier
                     .combinedClickable(
                         onClickLabel = "Edit goal",
@@ -186,7 +180,8 @@ class GoalsScreen(private val model: SignedInModel) : Screen() {
                                 true
                             },
                         )
-                    },
+                    }
+                    .padding(horizontal = 16.dp),
             )
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(text = { Text("Edit goal") }, onClick = {

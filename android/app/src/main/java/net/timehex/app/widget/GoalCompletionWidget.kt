@@ -32,6 +32,7 @@ import androidx.glance.semantics.semantics
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
+import net.timehex.app.model.Goal
 import net.timehex.app.sync.TrackingSnapshot
 
 /** Today's goal completion at a glance: the number the web dashboard leads with. */
@@ -67,7 +68,7 @@ class GoalCompletionWidget : GlanceAppWidget() {
     }
 
     @Composable
-    private fun Ring(state: WidgetState, size: Int) {
+    private fun Score(state: WidgetState, size: Int) {
         val context = LocalContext.current
         val night = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         val percentage = state.snapshot.displayPercentage
@@ -77,7 +78,7 @@ class GoalCompletionWidget : GlanceAppWidget() {
             },
             contentAlignment = Alignment.Center,
         ) {
-            Image(ImageProvider(ringBitmap(percentage, night)), contentDescription = null, modifier = GlanceModifier.fillMaxSize())
+            Image(ImageProvider(scoreBitmap(percentage, night)), contentDescription = null, modifier = GlanceModifier.fillMaxSize())
             Text(
                 percentText(percentage),
                 style = TextStyle(color = WidgetColors.label, fontSize = (size / 4.5).sp, fontWeight = FontWeight.Bold),
@@ -94,7 +95,7 @@ class GoalCompletionWidget : GlanceAppWidget() {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Ring(state, 76)
+            Score(state, 76)
             Spacer(GlanceModifier.height(6.dp))
             if (state.isFromCache(TrackingSnapshot.Part.Goals)) {
                 StaleBadge(state.snapshot.cacheDate(TrackingSnapshot.Part.Goals))
@@ -113,7 +114,7 @@ class GoalCompletionWidget : GlanceAppWidget() {
     private fun Medium(state: WidgetState) {
         val goals = state.snapshot.goals
         Row(modifier = GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            Ring(state, 80)
+            Score(state, 80)
             Spacer(GlanceModifier.width(14.dp))
             Column(modifier = GlanceModifier.defaultWeight()) {
                 if (goals.isEmpty()) {

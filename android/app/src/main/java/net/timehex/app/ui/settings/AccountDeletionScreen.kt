@@ -218,7 +218,7 @@ class AccountDeletionScreen(private val model: SignedInModel) : Screen() {
                             Text(
                                 confirmation.message,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = TimeHexTheme.colors.danger,
+                                color = TimeHexTheme.colors.error,
                                 modifier = Modifier
                                     .padding(top = 8.dp)
                                     .semantics { liveRegion = LiveRegionMode.Polite },
@@ -266,7 +266,7 @@ private fun DeleteSection(
             TextButton(
                 onClick = onRequestDelete,
                 enabled = canDelete,
-                colors = ButtonDefaults.textButtonColors(contentColor = TimeHexTheme.colors.danger),
+                colors = ButtonDefaults.textButtonColors(contentColor = TimeHexTheme.colors.error),
             ) {
                 Text("Delete account")
             }

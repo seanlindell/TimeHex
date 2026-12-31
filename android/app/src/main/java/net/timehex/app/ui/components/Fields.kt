@@ -48,19 +48,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneOffset
 import net.timehex.app.format.DurationFormatter
 import net.timehex.app.format.HexColor
 import net.timehex.app.time.DayBoundary
 import net.timehex.app.ui.LocalIs24HourClock
 import net.timehex.app.ui.theme.TimeHexTheme
-import java.time.Instant
-import java.time.LocalDate
-import java.time.LocalTime
-import java.time.ZoneOffset
-import java.time.format.FormatStyle
+import net.timehex.app.ui.theme.bucketColor
 
 /** The name/code/colour rules buckets, tags and goals share (`shared/utils/catalogValidation.ts`). */
 object CodeRules {
@@ -117,7 +118,7 @@ fun SwitchRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Uni
 }
 
 @Composable
-fun RowDivider() = HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+fun RowDivider(modifier: Modifier = Modifier) = HorizontalDivider(modifier, color = TimeHexTheme.colors.border.copy(alpha = 0.7f))
 
 /** Name, code and colour, with the requirement shown under them. */
 @Composable
@@ -174,7 +175,8 @@ fun ColorField(colorHex: String, onChange: (String) -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(
                 Modifier.size(36.dp)
-                    .background(HexColor.parse(colorHex)?.let { Color(it) } ?: TimeHexTheme.colors.unassignedBucket, CircleShape)
+                    .background(bucketColor(colorHex), CircleShape)
+                    .border(1.dp, TimeHexTheme.colors.muted.copy(alpha = 0.4f), CircleShape)
                     .semantics { contentDescription = "Colour $colorHex" },
             )
             OutlinedTextField(
@@ -197,7 +199,7 @@ fun ColorField(colorHex: String, onChange: (String) -> Unit) {
                 Box(
                     Modifier.size(32.dp)
                         .background(Color(HexColor.parse(swatch)!!), CircleShape)
-                        .then(if (selected) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier)
+                        .then(if (selected) Modifier.border(3.dp, TimeHexTheme.colors.highlighted, CircleShape) else Modifier)
                         .clickable(role = Role.RadioButton) { onChange(swatch) }
                         .semantics { contentDescription = "Colour $swatch" },
                 )
@@ -377,8 +379,8 @@ fun FormBottomSpacer() = Spacer(Modifier.size(32.dp).width(1.dp))
 fun DeleteButton(title: String, confirmationTitle: String, message: String, enabled: Boolean = true, onConfirm: () -> Unit) {
     var confirming by remember { mutableStateOf(false) }
     TextButton(onClick = { confirming = true }, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
-        Icon(Icons.Default.Delete, contentDescription = null, tint = TimeHexTheme.colors.danger)
-        Text(title, color = TimeHexTheme.colors.danger, modifier = Modifier.padding(start = 8.dp).weight(1f))
+        Icon(Icons.Default.Delete, contentDescription = null, tint = TimeHexTheme.colors.error)
+        Text(title, color = TimeHexTheme.colors.error, modifier = Modifier.padding(start = 8.dp).weight(1f))
     }
     if (confirming) {
         ConfirmDialog(confirmationTitle, message, "Delete", onConfirm = onConfirm, onDismiss = { confirming = false })
@@ -407,7 +409,7 @@ fun CatalogRow(
     ) {
         chip()
         Column(Modifier.weight(1f)) {
-            Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             detail?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
         trailing()

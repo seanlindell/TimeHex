@@ -1,9 +1,7 @@
 package net.timehex.app.ui.track
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,7 +23,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,16 +32,21 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import net.timehex.app.model.Bucket
 import net.timehex.app.model.Tag
 import net.timehex.app.ui.SignedInModel
 import net.timehex.app.ui.components.BucketChip
+import net.timehex.app.ui.components.BucketTile
 import net.timehex.app.ui.components.ChipSize
 import net.timehex.app.ui.components.EmptyState
 import net.timehex.app.ui.components.TagChip
@@ -53,8 +55,6 @@ import net.timehex.app.ui.manage.TagManagementScreen
 import net.timehex.app.ui.nav.Navigator
 import net.timehex.app.ui.nav.Screen
 import net.timehex.app.ui.nav.ScreenTopBar
-import net.timehex.app.ui.theme.TimeHexType
-import net.timehex.app.ui.theme.bucketColor
 
 /**
  * A searchable grid of buckets, recents first. Used as a form of its own
@@ -84,7 +84,7 @@ class BucketPickerScreen(
         }
         Scaffold(topBar = { ScreenTopBar(title, nav, this) }) { padding ->
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(108.dp),
+                columns = GridCells.Adaptive(150.dp),
                 modifier = Modifier.fillMaxSize().padding(padding),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -110,7 +110,7 @@ class BucketPickerScreen(
                     }
                 } else {
                     items(matches, key = { it.id }) { bucket ->
-                        BucketTile(bucket, bucket.id == selectedId) {
+                        BucketChoice(bucket, bucket.id == selectedId) {
                             nav.dismiss(this@BucketPickerScreen)
                             onSelect(bucket.id)
                         }
@@ -130,38 +130,25 @@ class BucketPickerScreen(
 }
 
 @Composable
-private fun BucketTile(bucket: Bucket, isSelected: Boolean, onClick: () -> Unit) {
-    val color = bucketColor(bucket.color)
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
-        color = color.copy(alpha = 0.13f),
-        border = BorderStroke(if (isSelected) 2.dp else 1.dp, color.copy(alpha = if (isSelected) 0.9f else 0.35f)),
-        modifier = Modifier
-            .heightIn(min = 76.dp)
-            .semantics(mergeDescendants = true) {
+private fun BucketChoice(bucket: Bucket, isSelected: Boolean, choose: () -> Unit) {
+    BucketTile(
+        bucket.code,
+        bucket.name,
+        bucket.color,
+        Modifier
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(role = Role.Button, onClick = choose)
+            .clearAndSetSemantics {
                 contentDescription = "${bucket.name}, ${bucket.code}"
                 selected = isSelected
+                role = Role.Button
+                onClick {
+                    choose()
+                    true
+                }
             },
-    ) {
-        Column(
-            Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(bucket.code, style = TimeHexType.code, color = color, maxLines = 1)
-                if (isSelected) Icon(Icons.Default.Check, contentDescription = null, tint = color, modifier = Modifier.size(16.dp))
-            }
-            Text(
-                bucket.name,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                textAlign = TextAlign.Center,
-            )
-        }
-    }
+        isSelected,
+    )
 }
 
 /**

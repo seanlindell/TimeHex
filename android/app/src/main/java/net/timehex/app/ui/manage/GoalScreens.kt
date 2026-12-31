@@ -1,8 +1,8 @@
 package net.timehex.app.ui.manage
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,9 +39,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import java.text.NumberFormat
+import java.time.Instant
+import java.time.LocalDate
+import kotlin.math.roundToLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import net.timehex.app.api.GoalOverrideInput
+import net.timehex.app.api.goal
 import net.timehex.app.format.HexColor
 import net.timehex.app.manage.GoalDraft
 import net.timehex.app.manage.GoalShape
@@ -50,6 +55,7 @@ import net.timehex.app.model.Goal
 import net.timehex.app.ui.SignedInModel
 import net.timehex.app.ui.components.BucketChip
 import net.timehex.app.ui.components.CatalogRow
+import net.timehex.app.ui.components.ChipColumn
 import net.timehex.app.ui.components.ChipSize
 import net.timehex.app.ui.components.DateField
 import net.timehex.app.ui.components.DeleteButton
@@ -68,10 +74,6 @@ import net.timehex.app.ui.components.SwitchRow
 import net.timehex.app.ui.nav.Navigator
 import net.timehex.app.ui.nav.Screen
 import net.timehex.app.ui.nav.ScreenTopBar
-import java.text.NumberFormat
-import java.time.Instant
-import java.time.LocalDate
-import kotlin.math.roundToLong
 
 /** "150%": a goal's weight as iOS shows it, up to two decimals. */
 internal fun weightText(weight: Double): String =
@@ -110,7 +112,7 @@ class GoalManagementScreen(private val model: SignedInModel) : Screen() {
     @Composable
     private fun GoalRow(goal: Goal, enabled: Boolean, onClick: () -> Unit, onDelete: () -> Unit) {
         CatalogRow(
-            chip = { BucketChip(goal.code, goal.color, size = ChipSize.Compact) },
+            chip = { ChipColumn(goal.code, goal.color) },
             name = goal.name,
             detail = "${weightText(goal.weight)} weight",
             onClick = onClick,
@@ -335,7 +337,7 @@ class GoalBucketPickerScreen(private val model: SignedInModel, private val edito
                 if (index > 0) RowDivider()
                 val selected = bucket.id in editor.selectedBuckets
                 CatalogRow(
-                    chip = { BucketChip(bucket.code, bucket.color, size = ChipSize.Compact) },
+                    chip = { ChipColumn(bucket.code, bucket.color) },
                     name = bucket.name,
                     onClick = null,
                     modifier = Modifier.toggleable(value = selected, role = Role.Checkbox) { editor.toggleBucket(bucket.id) },

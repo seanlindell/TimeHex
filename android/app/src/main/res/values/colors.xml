@@ -2,6 +2,6 @@
 <resources>
     <!-- emerald-600, the favicon's stroke colour -->
     <color name="brand">#FF059669</color>
-    <color name="window_background">#FFFFFFFF</color>
-    <color name="widget_text_primary">#FF0F172A</color>
+    <color name="window_background">#FFF5F8F6</color>
+    <color name="widget_text_primary">#FF0A110E</color>
 </resources>

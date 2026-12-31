@@ -32,8 +32,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import net.timehex.app.MainViewModel
 import net.timehex.app.PendingLink
@@ -42,6 +42,7 @@ import net.timehex.app.ui.auth.AwaitingVerificationRoot
 import net.timehex.app.ui.auth.SignedOutRoot
 import net.timehex.app.ui.auth.VersionMismatchRoot
 import net.timehex.app.ui.nav.Tab
+import net.timehex.app.ui.theme.TimeHexTheme
 import net.timehex.app.ui.track.TrackScreen
 
 /** Which surface the session's state calls for, as iOS's `RootView`. */
@@ -90,7 +91,7 @@ fun AppRoot(viewModel: MainViewModel, requestNotificationPermission: () -> Unit)
 private fun LaunchPlaceholder() {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Box(contentAlignment = Alignment.Center) {
-            Text("TimeHex", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            Text("TimeHex", style = MaterialTheme.typography.displaySmall, color = TimeHexTheme.colors.highlighted)
         }
     }
 }

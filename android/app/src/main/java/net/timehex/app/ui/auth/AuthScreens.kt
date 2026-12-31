@@ -2,10 +2,6 @@ package net.timehex.app.ui.auth
 
 import androidx.activity.compose.BackHandler
 import androidx.browser.customtabs.CustomTabsIntent
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.runtime.produceState
-import androidx.compose.ui.platform.LocalContext
-import androidx.core.net.toUri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +30,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -45,11 +42,13 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentType
@@ -65,9 +64,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import kotlinx.coroutines.launch
+import net.timehex.app.api.completeEmailVerification
+import net.timehex.app.api.signUp
 import net.timehex.app.auth.SessionStore
 import net.timehex.app.ui.LocalAppScope
+import net.timehex.app.ui.components.BrandHeader
 import net.timehex.app.ui.components.LegalLinksFooter
 import net.timehex.app.ui.theme.TimeHexTheme
 
@@ -119,14 +122,19 @@ internal fun ErrorLine(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.bodySmall,
-        color = TimeHexTheme.colors.danger,
+        color = TimeHexTheme.colors.error,
         modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
     )
 }
 
 @Composable
 internal fun PrimaryButton(label: String, busy: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    Button(onClick = onClick, enabled = enabled && !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+    Button(
+        onClick = onClick,
+        enabled = enabled && !busy,
+        shape = MaterialTheme.shapes.small,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+    ) {
         if (busy) {
             CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
         } else {
@@ -157,10 +165,7 @@ private fun SignInContent(session: SessionStore, onSignup: () -> Unit, onServer:
     }
     Scaffold { padding ->
         AuthColumn(Modifier.padding(padding)) {
-            Column(Modifier.padding(top = 48.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("TimeHex", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                Text("Sign in to track your time.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            BrandHeader("TimeHex", "Sign in to track your time.", Modifier.padding(top = 40.dp, bottom = 8.dp))
             OutlinedTextField(
                 email,
                 { email = it },
@@ -192,6 +197,7 @@ private fun SignInContent(session: SessionStore, onSignup: () -> Unit, onServer:
                         session.startBrowserSignIn { CustomTabsIntent.Builder().build().launchUrl(context, it.toUri()) }
                     },
                     enabled = !session.isSigningIn,
+                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                 ) { Text("Continue with Google") }
             }
@@ -246,10 +252,7 @@ private fun SignupContent(session: SessionStore, onCancel: () -> Unit) {
         },
     ) { padding ->
         AuthColumn(Modifier.padding(padding)) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Create your account", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Text("Start tracking without leaving the app.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            BrandHeader("Create your account", "Start tracking without leaving the app.", Modifier.padding(bottom = 8.dp))
             OutlinedTextField(
                 username, { username = it }, label = { Text("Name") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
@@ -338,7 +341,7 @@ fun EmailVerificationContent(session: SessionStore, email: String, context: Veri
         }
         if (context == VerificationContext.Signup) {
             TextButton(onClick = session::continueWithoutVerification, enabled = !busy) { Text("Continue for now", fontWeight = FontWeight.SemiBold) }
-            TextButton(onClick = { scope.launch { session.signOut() } }, enabled = !busy) { Text("Sign out", color = TimeHexTheme.colors.danger) }
+            TextButton(onClick = { scope.launch { session.signOut() } }, enabled = !busy) { Text("Sign out", color = TimeHexTheme.colors.error) }
         }
         Text(
             if (context == VerificationContext.Signup) {

@@ -1,8 +1,10 @@
 package net.timehex.app.ui.manage
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.DeleteForever
@@ -24,15 +26,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import net.timehex.app.format.HexColor
 import net.timehex.app.model.Bucket
 import net.timehex.app.model.BucketDeleteImpact
 import net.timehex.app.model.CatalogIdentity
 import net.timehex.app.model.Tag
 import net.timehex.app.ui.SignedInModel
-import net.timehex.app.ui.components.BucketChip
+import net.timehex.app.ui.components.BucketTile
 import net.timehex.app.ui.components.CatalogRow
-import net.timehex.app.ui.components.ChipSize
+import net.timehex.app.ui.components.ChipColumn
 import net.timehex.app.ui.components.CodeRules
 import net.timehex.app.ui.components.ConfirmDialog
 import net.timehex.app.ui.components.DeleteButton
@@ -72,7 +75,7 @@ class BucketManagementScreen(private val model: SignedInModel) : Screen() {
                         // Keyed by id, so an open menu stays with its bucket when a reload reorders the list.
                         key(bucket.id) {
                             CatalogRow(
-                                chip = { BucketChip(bucket.code, bucket.color, size = ChipSize.Compact) },
+                                chip = { ChipColumn(bucket.code, bucket.color) },
                                 name = bucket.name,
                                 onClick = { nav.push(BucketEditorScreen(model, bucket)) },
                                 enabled = store.canEdit,
@@ -93,7 +96,7 @@ class BucketManagementScreen(private val model: SignedInModel) : Screen() {
                     store.deleted.forEachIndexed { index, bucket ->
                         if (index > 0) RowDivider()
                         CatalogRow(
-                            chip = { BucketChip(bucket.code, bucket.color, size = ChipSize.Compact) },
+                            chip = { ChipColumn(bucket.code, bucket.color) },
                             name = bucket.name,
                             onClick = null,
                             modifier = Modifier.alpha(if (store.canEdit) 1f else 0.6f),
@@ -106,7 +109,7 @@ class BucketManagementScreen(private val model: SignedInModel) : Screen() {
                                     onClick = { model.launch { if (store.prepareErase(bucket.id)) pendingErase = bucket } },
                                     enabled = store.canEdit,
                                 ) {
-                                    Icon(Icons.Default.DeleteForever, contentDescription = "Delete ${bucket.name} forever", tint = TimeHexTheme.colors.danger)
+                                    Icon(Icons.Default.DeleteForever, contentDescription = "Delete ${bucket.name} forever", tint = TimeHexTheme.colors.error)
                                 }
                             }
                         }
@@ -148,7 +151,7 @@ internal fun RowMenu(name: String, enabled: Boolean, onDelete: () -> Unit) {
     }
     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
         DropdownMenuItem(
-            text = { Text("Delete", color = TimeHexTheme.colors.danger) },
+            text = { Text("Delete", color = TimeHexTheme.colors.error) },
             onClick = {
                 expanded = false
                 onDelete()
@@ -199,13 +202,8 @@ abstract class IdentityEditorScreen(protected val model: SignedInModel, private 
                 }
             },
         ) {
+            Box(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp), contentAlignment = Alignment.Center) { preview() }
             IdentityFields("$noun name", opened?.code, name, { name = it }, code, { code = it }, colorHex, { colorHex = it })
-            FormSection {
-                Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Preview", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                    preview()
-                }
-            }
             if (delete != null) FormSection { delete() }
         }
         ErrorDialog("Couldn't save", actionError, clearError)
@@ -224,7 +222,9 @@ class BucketEditorScreen(model: SignedInModel, private val bucket: Bucket?) : Id
             save = {
                 if (bucket == null) store.create(trimmedName, trimmedCode, savedColorHex) else store.update(bucket, trimmedName, trimmedCode, savedColorHex)
             },
-            preview = { BucketChip(trimmedCode.ifEmpty { "—" }, colorHex) },
+            preview = {
+                BucketTile(trimmedCode.ifEmpty { "CODE" }, trimmedName.ifEmpty { "Bucket name" }, colorHex, Modifier.width(168.dp))
+            },
             delete = bucket?.let {
                 {
                     DeleteButton(

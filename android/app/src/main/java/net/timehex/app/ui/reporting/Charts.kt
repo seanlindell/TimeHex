@@ -1,23 +1,23 @@
 package net.timehex.app.ui.reporting
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -27,10 +27,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -39,26 +37,25 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.time.LocalDate
+import kotlin.math.floor
 import net.timehex.app.format.ClockText
 import net.timehex.app.format.CompletionGradient
-import net.timehex.app.format.DurationFormatter
-import net.timehex.app.model.BucketSlice
 import net.timehex.app.model.DayRecord
 import net.timehex.app.model.HeatmapBucket
 import net.timehex.app.model.HourlyHeatmap
 import net.timehex.app.time.DayBoundary
 import net.timehex.app.ui.LocalIs24HourClock
 import net.timehex.app.ui.components.ColorDot
+import net.timehex.app.ui.components.HexScore
 import net.timehex.app.ui.components.SwitchRow
 import net.timehex.app.ui.components.dateFormatter
-import net.timehex.app.ui.theme.TimeHexType
+import net.timehex.app.ui.theme.TimeHexTheme
 import net.timehex.app.ui.theme.bucketColor
-import java.time.LocalDate
-import kotlin.math.roundToInt
 
 private val weekdayInitials = listOf("S", "M", "T", "W", "T", "F", "S")
 
-/** The month as a Sunday-first grid, each day tinted by its completion. */
+/** The month as a Sunday-first grid of hexagons, each filled as far as its day got. */
 @Composable
 fun CalendarMonthGrid(
     days: List<LocalDate>,
@@ -75,7 +72,7 @@ fun CalendarMonthGrid(
                 Text(
                     it,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.outline,
+                    color = TimeHexTheme.colors.muted,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.weight(1f).clearAndSetSemantics { },
                 )
@@ -106,40 +103,55 @@ private fun CalendarDayCell(
     onClick: () -> Unit,
 ) {
     val percentage = record?.totalPercentage
-    val fill = percentage?.let { Color(CompletionGradient.argb(it)).copy(alpha = 0.85f) } ?: MaterialTheme.colorScheme.surfaceContainer
+    val colors = TimeHexTheme.colors
     val date = dateFormatter(boundary).format(day.atStartOfDay(boundary.zone))
     val label = buildString {
         append(date)
         if (isToday) append(", today")
         append(percentage?.let { ", goal completion ${CompletionGradient.text(it)}" } ?: ", no goal data")
     }
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(8.dp),
-        color = fill,
-        border = if (isToday) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
-        modifier = modifier.alpha(if (isInMonth) 1f else 0.35f).clearAndSetSemantics { contentDescription = label },
+    // The hexagon is as wide as a seventh of the month, so its number can't grow past it.
+    val scale = LocalDensity.current.fontScale
+    Column(
+        modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) { contentDescription = label }
+            .alpha(if (isInMonth) 1f else 0.35f)
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(1.dp),
     ) {
-        Column(Modifier.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                day.dayOfMonth.toString(),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
-                color = if (percentage == null) MaterialTheme.colorScheme.onSurface else Color.Black,
-            )
-            Text(
-                when {
-                    percentage != null -> percentage.roundToInt().toString()
-                    isLoading -> "·"
-                    else -> " "
-                },
-                fontSize = 10.sp,
-                fontWeight = FontWeight.SemiBold,
-                style = TimeHexType.duration,
-                color = if (percentage == null) MaterialTheme.colorScheme.outline else Color.Black.copy(alpha = 0.75f),
-                maxLines = 1,
-            )
+        BoxWithConstraints(Modifier.fillMaxWidth().clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
+            HexScore(percentage, minOf(maxWidth - 2.dp, 60.dp), 4.dp) {
+                Text(
+                    day.dayOfMonth.toString(),
+                    fontSize = (14 * scale.coerceAtMost(1.15f) / scale).sp,
+                    lineHeight = (18 * scale.coerceAtMost(1.15f) / scale).sp,
+                    fontWeight = if (isToday) FontWeight.ExtraBold else FontWeight.SemiBold,
+                    color = if (isToday) colors.onPrimary else colors.highlighted,
+                    textAlign = TextAlign.Center,
+                    modifier = if (isToday) {
+                        Modifier.background(colors.primary, CircleShape).size(26.dp).wrapContentHeight()
+                    } else {
+                        Modifier
+                    },
+                )
+            }
         }
+        Text(
+            when {
+                percentage != null -> floor(percentage).toInt().toString()
+                isLoading -> "·"
+                else -> " "
+            },
+            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+            fontWeight = FontWeight.SemiBold,
+            color = colors.muted,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.clearAndSetSemantics { },
+        )
     }
 }
 
@@ -172,7 +184,7 @@ fun HourlyHeatmapGrid(heatmap: HourlyHeatmap) {
                     Text(
                         if (splitByDay) weekdayInitials[column] else "All",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.outline,
+                        color = TimeHexTheme.colors.muted,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.weight(1f),
                     )
@@ -184,7 +196,7 @@ fun HourlyHeatmapGrid(heatmap: HourlyHeatmap) {
                     Text(
                         hourLabel,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.outline,
+                        color = TimeHexTheme.colors.muted,
                         textAlign = TextAlign.End,
                         maxLines = 1,
                         modifier = Modifier.width(52.dp).padding(end = 4.dp),
@@ -197,7 +209,7 @@ fun HourlyHeatmapGrid(heatmap: HourlyHeatmap) {
                             Modifier
                                 .weight(1f)
                                 .height(14.dp)
-                                .background(bucket?.let { bucketColor(it.color) } ?: MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(3.dp))
+                                .background(bucket?.let { bucketColor(it.color) } ?: TimeHexTheme.colors.inset, RoundedCornerShape(3.dp))
                                 .clickable(role = Role.Button) { selection = bucket }
                                 .semantics { contentDescription = description },
                         )
@@ -214,54 +226,8 @@ fun HourlyHeatmapGrid(heatmap: HourlyHeatmap) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             heatmap.buckets.forEach { bucket ->
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ColorDot(bucket.color, 8.dp)
+                    ColorDot(bucket.color, size = 8.dp)
                     Text(bucket.name, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
-    }
-}
-
-/** Where a day's time went, by bucket, with a legend of shares. */
-@Composable
-fun BucketDonutChart(slices: List<BucketSlice>, total: Double) {
-    val colors = slices.map { bucketColor(it.color) }
-    val description = "Time by bucket: " + slices.joinToString(", ") { "${it.name} ${DurationFormatter.compact(it.duration)}" }
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Box(Modifier.fillMaxWidth().height(200.dp).clearAndSetSemantics { contentDescription = description }, contentAlignment = Alignment.Center) {
-            Canvas(Modifier.size(200.dp).aspectRatio(1f)) {
-                val stroke = size.minDimension * 0.19f
-                val inset = stroke / 2
-                val arcSize = Size(size.width - stroke, size.height - stroke)
-                val sum = slices.sumOf { it.duration }.takeIf { it > 0 } ?: return@Canvas
-                val gap = if (slices.size > 1) 1.5f else 0f
-                var angle = -90f
-                slices.forEachIndexed { index, slice ->
-                    val sweep = (slice.duration / sum * 360).toFloat()
-                    drawArc(colors[index], angle + gap / 2, (sweep - gap).coerceAtLeast(0.5f), false, Offset(inset, inset), arcSize, style = Stroke(stroke))
-                    angle += sweep
-                }
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(DurationFormatter.compact(total), style = TimeHexType.duration, fontWeight = FontWeight.SemiBold)
-                Text("tracked", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            slices.forEach { slice ->
-                Row(
-                    Modifier.semantics(mergeDescendants = true) { },
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ColorDot(slice.color)
-                    Text(slice.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, modifier = Modifier.weight(1f))
-                    Text(
-                        if (total > 0) "${(slice.duration / total * 100).roundToInt()}%" else "0%",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.outline,
-                    )
-                    Text(DurationFormatter.compact(slice.duration), style = TimeHexType.duration, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
