@@ -290,15 +290,15 @@ instance.
 Rate limits count an IPv6 client per /64, the block one subscriber or host is
 usually given, rather than per address.
 
-### Accessing the remote database
+## Contributing, support and security
 
-When connecting to the production Postgres directly, SSH onto the server and
-allow your IP:
+- [CONTRIBUTING.md](CONTRIBUTING.md): how to propose a change
+- [SUPPORT.md](SUPPORT.md): where to ask for help
+- [SECURITY.md](SECURITY.md): how to report a vulnerability privately
 
-```bash
-# Open the Postgres port for your IP
-sudo ufw allow from <your-local-ip> to any port 5432
+## License
 
-# Add your IP to Postgres host-based auth
-sudo nano /etc/postgresql/16/main/pg_hba.conf
-```
+TimeHex is licensed under the [Apache License 2.0](LICENSE). Copyright 2026
+Lindell Solutions LLC. The license covers the code, not the TimeHex name or logo:
+see [TRADEMARK.md](TRADEMARK.md). Notices for bundled third-party software are in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

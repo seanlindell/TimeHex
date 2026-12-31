@@ -21,8 +21,12 @@ test.describe("signed out", () => {
 			await expect.poll(() => screenshot.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
 		}
 
+		const sourceLink = page.getByRole("main").getByRole("link", { name: "source code is on GitHub" });
+		await expect(sourceLink).toHaveAttribute("href", "https://github.com/seanlindell/TimeHex");
+
 		await page.getByRole("navigation", { name: "Site" }).getByRole("link", { name: "Pricing" }).click();
 		await expect(page).toHaveURL(/\/pricing$/);
+		await expect(sourceLink).toHaveAttribute("href", "https://github.com/seanlindell/TimeHex");
 		const plan = page.getByRole("region", { name: "TimeHex hosted" });
 		await expect(plan).toContainText("$25 per year");
 		await expect(plan).toContainText("30-day money-back guarantee");

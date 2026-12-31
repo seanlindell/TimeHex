@@ -115,9 +115,9 @@ test("USE2-1: a same-day zone change reloads the day and preserves historical ti
 
 	await simulateZoneChange(page);
 	const day = page.waitForResponse("**/api/composite/day?date=2025-11-30");
-	const entries = page.waitForResponse("**/api/entry/summary?date=2025-11-30");
+	const bounds = page.waitForResponse("**/api/user/day-bounds?date=2025-11-30");
 	await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-	await Promise.all([day, entries]);
+	await Promise.all([day, bounds]);
 	// In the list, and in the sentence the strip above it gives a screen reader.
 	await expect(page.getByRole("link", { name: /Late NY work/ })).toContainText("10:00 PM to");
 	await expect(page.getByText("Timeline of 1 entry, from 10:00 PM to 11:00 PM.")).toBeAttached();

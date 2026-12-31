@@ -5,7 +5,9 @@ Native SwiftUI client for TimeHex. Roadmap: [docs/ios-roadmap.md](../docs/ios-ro
 ## Requirements
 
 - Xcode 26 or later (Swift Testing support)
-- iOS 17.0 deployment target — runs on any iOS 17+ simulator or device; the Mac app (*TimeHex for Safari*) targets macOS 14
+- iOS 17.0 deployment target — runs on any iOS 17+ simulator or device; the Mac app (*TimeHex for Safari*) targets macOS 14 and the watch app watchOS 10
+- Xcode's watchOS platform, because building the app builds the watch app inside
+  it: `xcodebuild -downloadPlatform watchOS`, or Xcode → Settings → Components
 - Node.js and pnpm, for the Safari extension the app carries (see *Building*)
 - No third-party dependencies, and that's deliberate: URLSession, Keychain Services, and Swift Charts cover the roadmap. Think hard before adding a package.
 
@@ -29,6 +31,10 @@ xcodebuild -project TimeHex.xcodeproj -scheme TimeHex \
 ```
 
 Swap the destination for any simulator you have installed (`xcrun simctl list devices available`).
+
+The watch app is embedded in the iPhone app, so the `TimeHex` scheme builds and
+installs both. `TimeHexWatch` builds and runs the watch app alone; see
+*The watch app*.
 
 The `TimeHexMac` scheme builds *TimeHex for Safari*, the Mac app that carries
 the same extension to Safari on macOS:
@@ -69,9 +75,9 @@ swiftformat .      # format in place
 
 ## Layout
 
-Five source folders, five products: the app, with a widget extension and a
-Safari extension inside it, and a Mac app with the same Safari extension inside
-it.
+Six source folders, six products: the app, with a widget extension, a Safari
+extension and the watch app inside it, and a Mac app with the same Safari
+extension inside it.
 
 ```
 TimeHex/                 the app target
@@ -79,12 +85,11 @@ TimeHex/                 the app target
                  Siri phrase list
   Auth/          SessionStore, sign-in screen, Sign in with Apple, the server
                  picker, deleting the account
-  Intents/       BucketEntity and the intents Siri and Shortcuts use
+  Intents/       BucketEntity, TagEntity, and the intents Siri and Shortcuts use
   Networking/    Reachability (NetworkMonitor)
-  Timezone/      Account-timezone store, day-boundary math, mismatch prompt, and
-                 the store for the account's other settings, its 12/24-hour
-                 clock among them
-  DesignSystem/  App-only components (entry rows, bucket chips, offline banner)
+  Timezone/      Account-timezone store, mismatch prompt, and the store for the
+                 account's other settings, its 12/24-hour clock among them
+  DesignSystem/  App-only components (entry rows, offline banner)
   Tracking/      The Track tab: TrackingStore, the current-flow screen, today's
                  entries, and the bucket/tag/entry pickers and editors
   Reporting/     The Goals and History tabs and the day-detail screen: goal
@@ -93,18 +98,27 @@ TimeHex/                 the app target
   Management/    Bucket, tag, goal, and goal-override lifecycles: one store per
                  kind, their list and form screens, and the shared form fields
                  (code/colour, duration wheels)
+  Watch/         The iPhone's end of the link to the watch app
 
-TimeHexShared/           compiled into BOTH targets
+TimeHexShared/           compiled into the app, the widgets and the watch app
   Models/        Codable mirrors of the API's view/service models
   Networking/    APIClient, typed errors, the server picker's address parsing,
                  reachability probe and stored selection, endpoint methods
   Auth/          Keychain device-token storage (shared access group)
-  DesignSystem/  Theme tokens, colour parsing, duration/gradient formatting
+  DesignSystem/  Theme tokens, colour parsing, duration/gradient formatting,
+                 bucket chips
   Intents/       The intents widget buttons run
   LiveActivity/  ActivityKit attributes, the start/update/end controller, and
                  the background poll that keeps a showing activity current
   Shared/        App Group access, the cached TrackingSnapshot, bucket recents,
                  the widget refresh policy
+  Timezone/      Day-boundary math and times of day in the account's clock
+  Watch/         The watch app's logic: its session, its timer and day stores,
+                 and the messages it exchanges with the iPhone. Shared so that
+                 TimeHexTests can test it
+
+TimeHexWatch/            the watch app target: its screens, and the watch's end
+                 of the link to the iPhone
 
 TimeHexWidgets/          the widget extension target
                  The two Home Screen widgets, the Live Activity views, and the
@@ -121,13 +135,47 @@ TimeHexMac/              the Mac app target (TimeHexMac, product "TimeHex for
 
 The Xcode project uses file-system-synchronized groups, so new `.swift` files
 under any of them are picked up automatically — no `project.pbxproj` edits
-needed. A file in `TimeHexShared/` is compiled into both modules, so it must not
-depend on anything app-only.
+needed. A file in `TimeHexShared/` is compiled into all three modules, so it must
+not depend on anything app-only. The watch has no Live Activities or
+widgets of ours: a shared file that serves them goes on the `TimeHexWatch`
+target's exception list (Target Membership in Xcode), as the Live Activity ones
+are.
 
 **One thing that must stay app-only:** `AppEntity` types (`BucketEntity`).
 Compiling one into both bundles stops the system registering it at all, and
 every intent that takes it fails with "could not run because an internal error
 occurred". Widget buttons use intents whose parameters are primitives.
+
+## The watch app
+
+Two screens, one above the other: the running timer (start, stop, switch bucket)
+and a day (its score, goals and entries, with arrows to earlier days). Editing
+buckets, tags, goals, settings and entries stays on the other clients. There is
+no complication yet.
+
+- **It signs in through the iPhone.** The watch app asks the iPhone app for its
+  device token and server address over WatchConnectivity, and keeps the token in
+  the watch's own Keychain. The token is only ever in a live reply;
+  what WatchConnectivity stores (the application context) says who is signed in
+  and nothing more. After that the watch talks to the server directly, so it
+  works without the iPhone nearby.
+- **It is the iPhone's session, not one of its own.** Both use the same device
+  token, so signing out on the iPhone, or revoking its key on the web, ends
+  the watch's session too. The watch never revokes it, and has no
+  sign-out. On a 401 it forgets the token and asks the iPhone again.
+- **After a change on the watch** it tells the iPhone, which wakes and updates
+  the Live Activity, the widgets and an open Track tab. Out of reach, the iPhone
+  finds out at its next read, as it does for a change made on the web.
+- **It checks the server's API version** as the app does, with the same two
+  numbers.
+
+`TimeHexTests` covers the session and the stores. To run the real thing, pair
+simulators (`xcrun simctl pair <watch> <iphone>`), then run `TimeHex` on the
+iPhone and `TimeHexWatch` on the watch; the iPhone simulator doesn't install the
+watch app by itself. WatchConnectivity in the Simulator is slow: a message can
+take 20 seconds, and the iPhone sometimes reports the watch app as not
+installed, which makes the watch miss a sign-in until it is opened again.
+After changing which watch is paired, restart the iPhone simulator.
 
 ## Choosing a server
 
@@ -207,7 +255,7 @@ cp Config/Local.xcconfig.example Config/Local.xcconfig
 
 `Config/Local.xcconfig` is gitignored and is included at the end of
 `TimeHex.xcconfig`, so its assignments win without touching a tracked file. The
-widget extension, the Safari extension, the Mac app, both test targets, the App
+widget extension, the Safari extension, the watch app, the Mac app, both test targets, the App
 Group, and the keychain access group are all derived from those two values —
 nothing else needs editing.
 
@@ -248,6 +296,8 @@ Every identifier below is derived from the two xcconfig values; the defaults are
 - Bundle ID: `net.timehex.app` (registered in the Apple Developer portal; never change it for the shipping app)
 - Widget extension bundle ID: `net.timehex.app.widgets`
 - Safari extension bundle ID: `net.timehex.app.safari`, on iOS and macOS alike
+- Watch app bundle ID: `net.timehex.app.watchkitapp`. It has to start with the
+  iPhone app's; it needs no capabilities of its own
 - Mac app bundle ID: `net.timehex.app`, the same as the iOS app's, as Apple's
   Safari extension template sets it up: one App Store record (universal
   purchase) and one extension across a person's devices. The Swift code finds
@@ -263,7 +313,7 @@ at runtime, because the same strings have to be signed into the entitlements and
 a build setting isn't readable from code. Change them in the xcconfig and both
 sides move together.
 
-The App Group and Keychain Sharing entitlements are on both targets; Associated
+The App Group and Keychain Sharing entitlements are on the app and the widgets; Associated
 Domains is app-only. Simulator builds don't need anything set up for them, but
 the **first device build** requires the App ID to carry App Groups, Keychain
 Sharing, Sign in with Apple, and Associated Domains, and the group itself to
@@ -294,7 +344,7 @@ or token for simulator testing.
 
 ## Conventions
 
-- The shared `TimeHex` and `TimeHexMac` schemes are checked in (`xcshareddata`); per-user `xcuserdata` is gitignored.
+- The shared `TimeHex`, `TimeHexMac` and `TimeHexWatch` schemes are checked in (`xcshareddata`); per-user `xcuserdata` is gitignored.
 - Backend API shapes are documented on the web app's `/apidocumentation` page — most models use PascalCase members (`Id`, `TimeBucketId`), and POST responses use the `ActionResult` envelope (`Success`/`Message`/`ResponseObject`).
 - The `Authorization` header carries the **raw** API key — no `Bearer` prefix.
 - Wire timestamps decode as `Double`, never `Int`: they are epoch seconds
@@ -315,15 +365,14 @@ or token for simulator testing.
 
 ## Simulator caveats
 
-Two App Intents paths can't be tested in the Simulator, because `linkd` can't
+One App Intents path can't be tested in the Simulator, because `linkd` can't
 derive a bundle identity for an ad-hoc-signed build (`Unable to get teamId from
-net.timehex.app` in the device log):
+net.timehex.app` in the device log): running an intent from an **App Shortcut
+tile or a Siri phrase** fails with "Unable to run App Shortcut" for every
+intent, with or without parameters.
 
-- running an intent from an **App Shortcut tile or a Siri phrase** — fails with
-  "Unable to run App Shortcut" for every intent, with or without parameters;
-- resolving an **`AppEntity` parameter** — no entity is registered, so "Start
-  Flow" reports an internal error after you pick a bucket.
-
-Both work on a device. Everything else does work in the Simulator, including
-the widgets, their interactive buttons, and the Live Activity's Stop button —
-which run the same `perform()` as the Siri path.
+It works on a device. Everything else does work in the Simulator, including the
+widgets, their interactive buttons, and the Live Activity's Stop button, which
+run the same `perform()` as the Siri path. On iOS 27.2 so does a shortcut built
+in the Shortcuts editor and run there, **`AppEntity` parameters** (a bucket,
+tags) included; earlier runtimes reported an internal error for those.

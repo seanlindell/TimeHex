@@ -2,11 +2,12 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { DateTime } from "luxon";
 import { CompositeService } from "~~/app/utils/server/services/CompositeService";
 import { TimezoneTimeline } from "~~/app/utils/server/services/timezoneTimeline";
-import { mockPercentageService, mockSettingsRepository, mockEntryRepository, mockTimezoneService, mockTransactionManager } from "../helpers/mocks";
+import { mockPercentageService, mockSettingsRepository, mockEntryRepository, mockTagRepository, mockTimezoneService, mockTransactionManager } from "../helpers/mocks";
 import { buildEntryWithBucket } from "../helpers/fixtures";
 import type { IPercentageService, CalculatedDayPercentage } from "~~/app/utils/server/services/interfaces/IPercentageService";
 import type { ISettingsRepository } from "~~/app/utils/server/repositories/interfaces/ISettingsRepository";
 import type { IEntryRepository } from "~~/app/utils/server/repositories/interfaces/IEntryRepository";
+import type { ITagRepository } from "~~/app/utils/server/repositories/interfaces/ITagRepository";
 import type { ITimezoneService } from "~~/app/utils/server/services/interfaces/ITimezoneService";
 
 const ZONE = "America/New_York";
@@ -18,6 +19,7 @@ describe("CompositeService", () => {
 	let percentageService: IPercentageService;
 	let settingsRepository: ISettingsRepository;
 	let entryRepository: IEntryRepository;
+	let tagRepository: ITagRepository;
 	let timezoneService: ITimezoneService;
 	let service: CompositeService;
 
@@ -49,8 +51,9 @@ describe("CompositeService", () => {
 		percentageService = mockPercentageService();
 		settingsRepository = mockSettingsRepository();
 		entryRepository = mockEntryRepository();
+		tagRepository = mockTagRepository();
 		timezoneService = mockTimezoneService();
-		service = new CompositeService({ percentageService, settingsRepository, entryRepository, timezoneService, transactionManager: mockTransactionManager() });
+		service = new CompositeService({ percentageService, settingsRepository, entryRepository, tagRepository, timezoneService, transactionManager: mockTransactionManager() });
 
 		vi.mocked(timezoneService.getTimeline).mockResolvedValue(new TimezoneTimeline([], ZONE));
 		vi.mocked(percentageService.calculateDayPercentageFromRange).mockResolvedValue(calcResult);
@@ -74,6 +77,10 @@ describe("CompositeService", () => {
 			}),
 		]);
 
+		vi.mocked(tagRepository.getTagDetailsForEntryIds).mockResolvedValue([
+			{ entry_id: 1, tag_id: 42, name: "Focus", code: "FOC", color: "#0f0" },
+		]);
+
 		const result = await service.getDayComposite(7, "2026-06-13");
 
 		expect(result.entries).toEqual([
@@ -89,6 +96,7 @@ describe("CompositeService", () => {
 				time_bucket_code: "W",
 				time_bucket_color: "#f00",
 				formatted_duration: null,
+				tag_ids: [42],
 			},
 		]);
 		expect(result.goalStatuses).toEqual([
@@ -112,7 +120,14 @@ describe("CompositeService", () => {
 
 		expect(timezoneService.getTimeline).toHaveBeenCalledTimes(1);
 		expect(entryRepository.getEntriesWithBucketOverlappingRange).toHaveBeenCalledTimes(1);
+		expect(settingsRepository.getSettingsByUserId).toHaveBeenCalledTimes(1);
+		expect(tagRepository.getTagDetailsForEntryIds).toHaveBeenCalledWith([1]);
 		expect(percentageService.calculateDayPercentageFromRange).toHaveBeenCalledTimes(1);
+		expect(vi.mocked(percentageService.calculateDayPercentageFromRange).mock.calls[0]![5]).toEqual(
+			expect.objectContaining({
+				countedEntries: [expect.objectContaining({ id: 1, start_time: NINE, end_time: NINE + 150 })],
+			}),
+		);
 	});
 
 	it("marks incomplete goals as failed for a day in the past", async () => {
@@ -150,6 +165,7 @@ describe("CompositeService", () => {
 			dayStart,
 			nextDayStart,
 			true,
+			expect.objectContaining({ countedEntries: [] }),
 		);
 	});
 

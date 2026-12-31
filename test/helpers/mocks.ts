@@ -84,6 +84,7 @@ export function mockDayRecordRepository(): IDayRecordRepository {
         getGoalInstancesForRecords: vi.fn().mockResolvedValue([]),
         getDayRecordByDate: vi.fn(),
 		createDayRecord: vi.fn(),
+		createDayRecords: vi.fn().mockResolvedValue([]),
 		deleteDayRecord: vi.fn(),
 		getDayRecordGoalInstancesWithGoal: vi.fn(),
 		createDayRecordGoalInstances: vi.fn(),
@@ -188,6 +189,7 @@ export function mockGoalRepository(): IGoalRepository {
 		getGoalRangesByGoalId: vi.fn(),
 		getActiveGoalIds: vi.fn(),
 		getActiveGoalIdsAt: vi.fn(),
+		getGoalIdsActiveBetween: vi.fn(),
 		getGoalsWithRelationsByIds: vi.fn(),
 		deleteGoalRangesByUserId: vi.fn(),
 		deleteGoalBucketsByBucketId: vi.fn(),
@@ -202,6 +204,7 @@ export function mockGoalOverrideRepository(): IGoalOverrideRepository {
 		createOverride: vi.fn(),
 		getOverrideById: vi.fn(),
 		getOverridesByGoalIdsAndDate: vi.fn().mockResolvedValue([]),
+		getOverridesByGoalIdsAndDates: vi.fn().mockResolvedValue([]),
 		updateOverride: vi.fn(),
 		moveOverridesFromDate: vi.fn().mockResolvedValue(0),
 		deleteOverride: vi.fn(),
@@ -429,6 +432,7 @@ export function mockGoalService(): IGoalService {
 		updateGoal: vi.fn(),
 		deleteGoal: vi.fn(),
 		getActiveGoalsWithRelations: vi.fn(),
+		getGoalsWithRelationsActiveBetween: vi.fn().mockResolvedValue([]),
 		getProgress: vi.fn(),
 	};
 }
@@ -437,10 +441,10 @@ export function mockPercentageService(): IPercentageService {
 	return {
 		calculateDayPercentage: vi.fn(),
 		calculateDayPercentageFromRange: vi.fn(),
+		calculateDayPercentages: vi.fn().mockResolvedValue([]),
 		getTodayPercentage: vi.fn(),
 		getTodayGoalStatuses: vi.fn(),
 		getTodayGoalCompletionSeries: vi.fn(),
-		getRecentDayPercentages: vi.fn(),
 	};
 }
 
@@ -456,6 +460,7 @@ export function mockDayRecordService(): IDayRecordService {
 	return {
 		getDayRecord: vi.fn(),
 		getDayRecordsForRange: vi.fn(),
+		getRecentDayPercentages: vi.fn(),
 	};
 }
 

@@ -6,13 +6,17 @@ import type { SettingsView } from "~~/shared/types/view/SettingsView";
 const states = new Map<string, Ref<unknown>>();
 const data = ref<SettingsView | null>(null);
 const user = ref<{ id: number } | null>({ id: 7 });
+const loggedIn = ref(true);
+const nuxtApp = {};
 vi.stubGlobal("computed", computed);
 vi.stubGlobal("watch", watch);
+vi.stubGlobal("useNuxtApp", () => nuxtApp);
+vi.stubGlobal("clearNuxtData", vi.fn());
 vi.stubGlobal("useState", (key: string, init: () => unknown) => {
 	if (!states.has(key)) states.set(key, ref(init()));
 	return states.get(key);
 });
-vi.stubGlobal("useUserSession", () => ({ user }));
+vi.stubGlobal("useUserSession", () => ({ loggedIn, user }));
 vi.stubGlobal("useFetch", () => ({ data, refresh: vi.fn() }));
 
 const { useAccountSettings } = await import("~/composables/useAccountSettings");

@@ -42,7 +42,7 @@ defineRouteMeta({
 export default defineEventHandler(async (event) => {
 	const user = await authorizeRequest(event);
 
-	const percentageService = resolve(event, "percentageService");
+	const dayRecordService = resolve(event, "dayRecordService");
 
-	return await percentageService.getRecentDayPercentages(user.id);
+	return await dayRecordService.getRecentDayPercentages(user.id);
 });

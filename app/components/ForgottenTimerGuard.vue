@@ -43,7 +43,13 @@ import { shouldRemind, nextReminder, suggestedStop, laterReading, serverSecondsA
 const { loggedIn, user } = useUserSession();
 const { timezone, timezoneView, fromSeconds, refresh: refreshTimezone } = useAccountTimezone();
 const { run } = useApi();
-const { data: flow, refresh } = await useFetch<CurrentFlowView>("/api/flow/current");
+const { data: latestFlow, shown: shownFlow, refresh, poll: pollFlow } = await useCurrentFlow();
+const open = ref(false);
+// While the "Stop at…" dialog is open, keep the last confirmed timer view so
+// a failed header poll cannot clear `flow` and unmount the dialog inside
+// `v-if="visible"`. A confirmed stop or replacement updates `shownFlow` and
+// still closes it.
+const flow = computed(() => (open.value ? shownFlow.value : latestFlow.value));
 // The latest read, not the last known one: after a failed read, whether the
 // reminder is due can't be told.
 const { data: settings, refresh: refreshSettings } = useAccountSettings();
@@ -67,7 +73,7 @@ function clockNow(): number {
 const now = ref(clockNow());
 // A timer stopped or switched elsewhere: refresh the page, not just this banner (#292).
 const { noteFlow } = useLiveRefresh();
-watch(flow, (view) => {
+watch(latestFlow, (view) => {
     noteFlow(view);
     flowReadAt = performance.now();
     if (view?.StartTime != null && view.Duration != null) {
@@ -77,7 +83,6 @@ watch(flow, (view) => {
     // appeared must not be judged on the device's clock in between.
     now.value = clockNow();
 }, { immediate: true });
-const open = ref(false);
 const pending = ref(false);
 const error = ref("");
 const invalidTime = ref(false);
@@ -141,21 +146,22 @@ function recordActivity() {
 const recordThrottledActivity = useThrottleFn(recordActivity, 1000);
 useEventListener("pointerdown", recordThrottledActivity, { passive: true });
 useEventListener("keydown", recordThrottledActivity);
-async function refreshAll() {
-    refresh();
-    await refreshSettings();
+async function refreshAll(mode: "poll" | "cancel") {
+    if (mode === "poll") void pollFlow();
+    else void refresh({ dedupe: "cancel" });
+    await refreshSettings({ dedupe: mode === "poll" ? "defer" : "cancel" });
     // The zone sets local midnight and the picker's clock. Ask again when it
     // never loaded, or when the settings say another tab has changed it.
     if (timezone.value == null || (settings.value != null && timezoneView.value?.TimezoneId !== settings.value.TimezoneId)) {
-        await refreshTimezone();
+        await refreshTimezone({ dedupe: mode === "poll" ? "defer" : "cancel" });
     }
 }
-useEventListener(() => import.meta.client ? document : undefined, "visibilitychange", () => { if (!document.hidden) { now.value = clockNow(); refreshAll(); } });
+useEventListener(() => import.meta.client ? document : undefined, "visibilitychange", () => { if (!document.hidden) { now.value = clockNow(); void refreshAll("cancel"); } });
 useIntervalFn(() => { now.value = clockNow(); }, 1000);
 // Follow changes made by iOS/another tab, in the timer and in the settings
 // the whole page shares, even when the page stays visible and nobody opens a
 // timer dialog here.
-useIntervalFn(() => { if (!document.hidden && !open.value) refreshAll(); }, 30000);
+useIntervalFn(() => { if (!document.hidden && !open.value) void refreshAll("poll"); }, 30000);
 
 function keepGoing() {
     if (flow.value?.StartTime == null || identity.value == null) return;
@@ -203,7 +209,7 @@ function prepareStop() {
             // Stopped or replaced elsewhere: close now, and bring the banner
             // up to date.
             open.value = false;
-            refresh();
+            void refresh({ dedupe: "cancel" });
             return;
         }
         // Same timer: a fresh server time for the cap, unless the user has
@@ -227,7 +233,7 @@ async function stopAt(end: number | undefined, expectedStart: number | undefined
         method: "POST", body: { expectedStartTime: expectedStart, endTime: end },
     }), { pending, errorTitle: "Couldn't stop timer" });
     if (!result) return;
-    if (!result.Success) { error.value = result.Message; await refresh(); return; }
+    if (!result.Success) { error.value = result.Message; await refresh({ dedupe: "cancel" }); return; }
     open.value = false;
     error.value = "";
     await refreshNuxtData();

@@ -51,6 +51,15 @@ export class DayRecordRepository implements IDayRecordRepository {
         return inserted[0]!.id;
     }
 
+    async createDayRecords(records: Omit<DayRecord, "id">[]): Promise<Pick<DayRecord, "id" | "date">[]> {
+        if (records.length === 0) return [];
+
+        return await getDb()
+            .insert(dayRecords)
+            .values(records)
+            .returning({ id: dayRecords.id, date: dayRecords.date });
+    }
+
     async deleteDayRecord(dayRecordId: number, userId: number): Promise<boolean> {
         await getDb()
             .delete(dayRecords)
@@ -105,9 +114,13 @@ export class DayRecordRepository implements IDayRecordRepository {
     async createDayRecordGoalInstances(instances: Omit<DayRecordGoalInstance, "id">[]): Promise<boolean> {
         if (instances.length === 0) return true;
 
-        await getDb()
-            .insert(dayRecordGoalInstances)
-            .values(instances);
+        // 6 bind parameters per row; chunk well below PostgreSQL's 65,535 bind limit.
+        const CHUNK_SIZE = 5_000;
+        for (let offset = 0; offset < instances.length; offset += CHUNK_SIZE) {
+            await getDb()
+                .insert(dayRecordGoalInstances)
+                .values(instances.slice(offset, offset + CHUNK_SIZE));
+        }
 
         return true;
     }

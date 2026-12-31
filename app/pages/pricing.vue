@@ -98,8 +98,10 @@
 						<div class="py-4 space-y-1.5">
 							<h3 class="text-base sm:text-lg font-bold text-highlighted">Can I host it myself?</h3>
 							<p class="text-sm sm:text-base leading-relaxed">
-								TimeHex is built to run on your own server too, but the source code isn't public yet. The hosted plan is
-								for people who would rather not look after a server: we take care of updates and backups.
+								Yes. TimeHex is open source, and the
+								<a :href="sourceCodeUrl" rel="noopener" :class="linkClass">source code is on GitHub</a>, with a guide to
+								running it. The hosted plan is for people who would rather not look after a server: we take care of
+								updates and backups.
 							</p>
 						</div>
 						<div class="py-4 last:pb-0 space-y-1.5">

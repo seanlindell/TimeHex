@@ -32,6 +32,8 @@ export interface IDayRecordRepository {
 
     createDayRecord(record: Omit<DayRecord, "id">): Promise<number>;
 
+    createDayRecords(records: Omit<DayRecord, "id">[]): Promise<Pick<DayRecord, "id" | "date">[]>;
+
     deleteDayRecord(dayRecordId: number, userId: number): Promise<boolean>;
 
     getDayRecordGoalInstancesWithGoal(dayRecordId: number): Promise<DayRecordGoalInstanceWithGoal[]>;

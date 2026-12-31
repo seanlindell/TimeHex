@@ -111,12 +111,12 @@ describe("timezone-history reports", () => {
         const parent = new Promise<string>((resolve) => { parentReady = resolve; });
         const gate = new Promise<void>((resolve) => { resume = resolve; });
         const repo = resolve("dayRecordRepository");
-        const insert = repo.createDayRecord.bind(repo);
-        const spy = vi.spyOn(repo, "createDayRecord").mockImplementationOnce(async (row) => {
-            const id = await insert(row);
-            parentReady(row.date);
+        const insert = repo.createDayRecords.bind(repo);
+        const spy = vi.spyOn(repo, "createDayRecords").mockImplementationOnce(async (rows) => {
+            const inserted = await insert(rows);
+            parentReady(rows[0]!.date);
             await gate;
-            return id;
+            return inserted;
         });
 
         vi.useFakeTimers({ toFake: ["Date"] });

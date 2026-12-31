@@ -36,6 +36,25 @@ describe("useTimerReads", () => {
 
 		expect(timer.shown.value?.Id).toBe(2);
 	});
+
+	it("clears shown on reset and drops any slow read started before the reset", () => {
+		const timer = useTimerReads();
+		const staleFromOldAccount = timer.begin();
+		timer.adopt(flow(1, 100), staleFromOldAccount);
+
+		const inFlightFromOldAccount = timer.begin();
+		timer.reset();
+		expect(timer.shown.value).toBeNull();
+
+		// Slow response from the old account arrives after logout: ignored.
+		timer.adopt(flow(1, 100), inFlightFromOldAccount);
+		expect(timer.shown.value).toBeNull();
+
+		// A fresh read for the next account still works.
+		const nextAccountRead = timer.begin();
+		timer.adopt(flow(9, 900), nextAccountRead);
+		expect(timer.shown.value?.Id).toBe(9);
+	});
 });
 
 describe("useTimerRefusal", () => {

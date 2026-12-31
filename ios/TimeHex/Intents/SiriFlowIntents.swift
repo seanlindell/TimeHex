@@ -9,7 +9,7 @@ import Foundation
 // The two intents built for Siri and the Shortcuts editor rather than for a
 // widget button, and the reason they live in the app target alone.
 //
-// `StartFlowIntent` takes a `BucketEntity`, and an `AppEntity` must be defined
+// `StartFlowIntent` takes a `BucketEntity` and `TagEntity`s, and an `AppEntity` must be defined
 // in **exactly one** bundle of the app. Compiling this file into the widget
 // extension as well — which is the right thing to do for the intents in
 // `TimeHexShared` — registers a second `BucketEntity` under the extension's
@@ -30,7 +30,7 @@ struct StartFlowIntent: LiveActivityIntent {
         """
         Starts tracking time in a bucket. If a flow is already running, TimeHex \
         banks it as a completed entry first and starts the new one — the elapsed \
-        time is kept, not discarded.
+        time is kept, not discarded. The description and the tags are optional.
         """,
         categoryName: "Tracking"
     )
@@ -42,8 +42,25 @@ struct StartFlowIntent: LiveActivityIntent {
     @Parameter(title: "Bucket", description: "The bucket to track time against.")
     var bucket: BucketEntity
 
+    /// Optional, like `tags`, so Siri and a shortcut that leaves them empty
+    /// never stop to ask for them.
+    @Parameter(
+        title: "Description",
+        description: "What you're working on. Leave it empty to start without one.",
+        inputOptions: String.IntentInputOptions(capitalizationType: .sentences)
+    )
+    var flowDescription: String?
+
+    @Parameter(title: "Tags", description: "The tags to put on the flow. Leave it empty to start without any.")
+    var tags: [TagEntity]?
+
+    /// The two optional parameters sit under the action's disclosure arrow, so
+    /// the sentence still reads as the one thing the action needs.
     static var parameterSummary: some ParameterSummary {
-        Summary("Start a \(\.$bucket) flow")
+        Summary("Start a \(\.$bucket) flow") {
+            \.$flowDescription
+            \.$tags
+        }
     }
 
     init() {}
@@ -53,7 +70,12 @@ struct StartFlowIntent: LiveActivityIntent {
     }
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        try await FlowIntentSupport.start(bucketId: bucket.id, bucketName: bucket.name)
+        try await FlowIntentSupport.start(
+            bucketId: bucket.id,
+            bucketName: bucket.name,
+            description: flowDescription,
+            tagIds: (tags ?? []).map(\.id)
+        )
     }
 }
 
