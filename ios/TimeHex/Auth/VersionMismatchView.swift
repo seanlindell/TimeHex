@@ -18,34 +18,45 @@ struct VersionMismatchView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 24) {
-                Image(systemName: "arrow.down.circle")
-                    .font(.largeTitle)
-                    .foregroundStyle(Theme.Colors.primary)
-                    .padding(.top, 48)
-                    .accessibilityHidden(true)
+                BrandLockup()
+                    .padding(.top, 36)
 
-                VStack(spacing: 8) {
-                    Text(mismatch.title)
-                        .font(Theme.Typography.title)
-                        .accessibilityAddTraits(.isHeader)
-                    Text(mismatch.message(server: session.environment.displayName))
-                        .font(Theme.Typography.subheadline)
-                        .foregroundStyle(Theme.Colors.muted)
-                }
-                .multilineTextAlignment(.center)
+                VStack(spacing: 16) {
+                    Image(systemName: "arrow.down.circle")
+                        .font(.system(size: 36))
+                        .foregroundStyle(Theme.Colors.primary)
+                        .accessibilityHidden(true)
 
-                Button(action: checkAgain) {
-                    Group {
-                        if isChecking {
-                            ProgressView().tint(Theme.Colors.onPrimary)
-                        } else {
-                            Text("Check again")
-                        }
+                    VStack(spacing: 8) {
+                        Text(mismatch.title)
+                            .font(Theme.Typography.sectionTitle)
+                            .foregroundStyle(Theme.Colors.highlighted)
+                            .accessibilityAddTraits(.isHeader)
+                        Text(mismatch.message(server: session.environment.displayName))
+                            .font(Theme.Typography.subheadline)
+                            .foregroundStyle(Theme.Colors.muted)
                     }
-                    .frame(maxWidth: .infinity)
+                    .multilineTextAlignment(.center)
+
+                    Button(action: checkAgain) {
+                        Group {
+                            if isChecking {
+                                ProgressView().tint(Theme.Colors.onPrimary)
+                            } else {
+                                Text("Check again")
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.themed(isLarge: true))
+                    .disabled(isChecking)
                 }
-                .buttonStyle(.themed(isLarge: true))
-                .disabled(isChecking)
+                .panel(padding: 20)
+                .overlay(
+                    RoundedRectangle(cornerRadius: Theme.Metrics.cornerRadius)
+                        .strokeBorder(Theme.Colors.border, lineWidth: 1)
+                        .allowsHitTesting(false)
+                )
 
                 Button("Change server") { isShowingServerPicker = true }
                     .tint(Theme.Colors.primary)

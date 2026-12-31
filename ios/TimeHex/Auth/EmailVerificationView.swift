@@ -24,92 +24,13 @@ struct EmailVerificationView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 20) {
-                Image(systemName: "envelope.badge")
-                    .font(.system(size: 48))
-                    .foregroundStyle(Theme.Colors.primary)
-                    .accessibilityHidden(true)
-
-                VStack(spacing: 8) {
-                    Text("Verify your email")
-                        .font(Theme.Typography.title)
-                    Group {
-                        switch context {
-                        case .signup:
-                            signupMessage
-                        case .settings:
-                            Text("Open the verification link sent to **\(email)**, or paste it below.")
-                        }
-                    }
-                    .font(Theme.Typography.subheadline)
-                    .foregroundStyle(Theme.Colors.muted)
-                    .multilineTextAlignment(.center)
-                }
-
-                if let notice = session.verificationNotice {
-                    Label(notice, systemImage: "checkmark.circle.fill")
-                        .font(Theme.Typography.footnote)
-                        .foregroundStyle(Theme.Colors.primary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-
-                if let error = session.verificationError {
-                    Text(error)
-                        .font(Theme.Typography.footnote)
-                        .foregroundStyle(Theme.Colors.error)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityAddTraits(.isStaticText)
-                }
-
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Or paste the link from your email")
-                        .font(Theme.Typography.footnoteStrong)
-                    TextField("Verification link or token", text: $verificationInput)
-                        .textContentType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .focused($isInputFocused)
-                        .submitLabel(.go)
-                        .onSubmit { verify() }
-                        .textFieldStyle(.themed)
-                }
-
-                Button(action: verify) {
-                    Group {
-                        if session.isVerifyingEmail {
-                            ProgressView().tint(Theme.Colors.onPrimary)
-                        } else {
-                            Text("Verify email")
-                        }
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.themed(isLarge: true))
-                .disabled(session.isVerifyingEmail || session.isResendingVerification)
-
-                Button {
-                    Task { await session.resendVerificationEmail() }
-                } label: {
-                    if session.isResendingVerification {
-                        ProgressView()
-                    } else {
-                        Text("Send another email")
-                    }
-                }
-                .disabled(session.isVerifyingEmail || session.isResendingVerification)
-
                 if context == .signup {
-                    Button("Continue for now") {
-                        session.continueWithoutVerification()
-                    }
-                    .font(Theme.Typography.footnoteStrong)
-                    .disabled(session.isVerifyingEmail || session.isResendingVerification)
-
-                    Button("Sign out", role: .destructive) {
-                        Task { await session.signOut() }
-                    }
-                    .font(Theme.Typography.footnote)
-                    .disabled(session.isVerifyingEmail || session.isResendingVerification)
+                    BrandLockup()
+                        .padding(.top, 24)
                 }
+
+                verificationCard
+                secondaryActions
 
                 Text(verificationFootnote)
                     .font(Theme.Typography.caption)
@@ -117,12 +38,116 @@ struct EmailVerificationView: View {
                     .multilineTextAlignment(.center)
             }
             .padding(Theme.Metrics.contentPadding)
-            .padding(.top, 48)
+            .padding(.top, context == .signup ? 12 : 8)
             .frame(maxWidth: 420)
             .frame(maxWidth: .infinity)
         }
         .background(Theme.Colors.shell)
         .scrollDismissesKeyboard(.interactively)
+    }
+
+    private var verificationCard: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 12) {
+                Image(systemName: "envelope.badge")
+                    .font(.system(size: 28))
+                    .foregroundStyle(Theme.Colors.primary)
+                    .accessibilityHidden(true)
+
+                Text("Verify your email")
+                    .font(Theme.Typography.sectionTitle)
+                    .foregroundStyle(Theme.Colors.highlighted)
+                    .accessibilityAddTraits(.isHeader)
+            }
+
+            Group {
+                switch context {
+                case .signup:
+                    signupMessage
+                case .settings:
+                    Text("Open the verification link sent to **\(email)**, or paste it below.")
+                }
+            }
+            .font(Theme.Typography.subheadline)
+            .foregroundStyle(Theme.Colors.muted)
+
+            if let notice = session.verificationNotice {
+                Label(notice, systemImage: "checkmark.circle.fill")
+                    .font(Theme.Typography.footnote)
+                    .foregroundStyle(Theme.Colors.primary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            if let error = session.verificationError {
+                Text(error)
+                    .font(Theme.Typography.footnote)
+                    .foregroundStyle(Theme.Colors.error)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityAddTraits(.isStaticText)
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Or paste the link from your email")
+                    .font(Theme.Typography.footnoteStrong)
+                    .foregroundStyle(Theme.Colors.text)
+                TextField("Verification link or token", text: $verificationInput)
+                    .textContentType(.URL)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .focused($isInputFocused)
+                    .submitLabel(.go)
+                    .onSubmit { verify() }
+                    .textFieldStyle(.themed)
+            }
+
+            Button(action: verify) {
+                Group {
+                    if session.isVerifyingEmail {
+                        ProgressView().tint(Theme.Colors.onPrimary)
+                    } else {
+                        Text("Verify email")
+                    }
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.themed(isLarge: true))
+            .disabled(session.isVerifyingEmail || session.isResendingVerification)
+        }
+        .panel(padding: 20)
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.Metrics.cornerRadius)
+                .strokeBorder(Theme.Colors.border, lineWidth: 1)
+                .allowsHitTesting(false)
+        )
+    }
+
+    private var secondaryActions: some View {
+        VStack(spacing: 12) {
+            Button {
+                Task { await session.resendVerificationEmail() }
+            } label: {
+                if session.isResendingVerification {
+                    ProgressView()
+                } else {
+                    Text("Send another email")
+                }
+            }
+            .disabled(session.isVerifyingEmail || session.isResendingVerification)
+
+            if context == .signup {
+                Button("Continue for now") {
+                    session.continueWithoutVerification()
+                }
+                .font(Theme.Typography.footnoteStrong)
+                .disabled(session.isVerifyingEmail || session.isResendingVerification)
+
+                Button("Sign out", role: .destructive) {
+                    Task { await session.signOut() }
+                }
+                .font(Theme.Typography.footnote)
+                .disabled(session.isVerifyingEmail || session.isResendingVerification)
+            }
+        }
     }
 
     /// Only claims a link was sent when the server said it can send email:
