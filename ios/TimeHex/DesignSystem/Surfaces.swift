@@ -138,7 +138,7 @@ extension SectionHeading where Trailing == EmptyView {
 /// The app's own buttons. The label is the fill's partner in the theme
 /// (`onPrimary`, `onError`), which a system style can't know.
 struct ThemedButtonStyle: ButtonStyle {
-    enum Kind { case primary, danger, quiet, quietDanger }
+    enum Kind { case primary, danger, quiet, quietDanger, raised }
 
     var kind: Kind = .primary
     var isLarge = false
@@ -162,7 +162,7 @@ struct ThemedButtonStyle: ButtonStyle {
         switch kind {
         case .primary: Theme.Colors.onPrimary
         case .danger: Theme.Colors.onError
-        case .quiet: Theme.Colors.highlighted
+        case .quiet, .raised: Theme.Colors.highlighted
         case .quietDanger: Theme.Colors.error
         }
     }
@@ -172,6 +172,8 @@ struct ThemedButtonStyle: ButtonStyle {
         case .primary: Theme.Colors.primary
         case .danger: Theme.Colors.error
         case .quiet, .quietDanger: Theme.Colors.inset.opacity(0.6)
+        // On a bucket's tint, where a grey fill looks disabled.
+        case .raised: Theme.Colors.panel
         }
     }
 }

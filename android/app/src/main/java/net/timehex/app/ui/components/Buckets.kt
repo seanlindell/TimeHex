@@ -228,7 +228,7 @@ fun BucketBars(slices: List<BucketSlice>, total: Double) {
                         slice.name,
                         style = MaterialTheme.typography.labelLarge,
                         color = TimeHexTheme.colors.highlighted,
-                        maxLines = if (stacked) 3 else 1,
+                        maxLines = if (stacked) 3 else 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     UserColorBar(slice.color, slice.duration / largest)

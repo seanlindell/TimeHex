@@ -65,7 +65,7 @@ struct BucketBars: View {
                         Text(slice.name)
                             .font(Theme.Typography.subheadlineStrong)
                             .foregroundStyle(Theme.Colors.highlighted)
-                            .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+                            .lineLimit(typeSize.isAccessibilitySize ? 3 : 2)
                         UserColorBar(colorHex: slice.color, fraction: slice.duration / largest)
                     }
 

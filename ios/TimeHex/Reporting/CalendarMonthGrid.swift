@@ -65,6 +65,8 @@ struct CalendarDayCell: View {
     let isToday: Bool
     var isLoading = false
 
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
     private var percentage: Double? {
         record?.totalPercentage
     }
@@ -77,7 +79,11 @@ struct CalendarDayCell: View {
 
     var body: some View {
         VStack(spacing: 3) {
-            HexScore(percentage: percentage, width: 42, lineWidth: 4) {
+            HexScore(
+                percentage: percentage,
+                width: horizontalSizeClass == .regular ? 58 : 42,
+                lineWidth: horizontalSizeClass == .regular ? 5 : 4
+            ) {
                 Text(dayNumber)
                     .font(isToday ? Theme.Typography.footnoteStrong : Theme.Typography.footnote)
                     .foregroundStyle(isToday ? Theme.Colors.onPrimary : Theme.Colors.highlighted)

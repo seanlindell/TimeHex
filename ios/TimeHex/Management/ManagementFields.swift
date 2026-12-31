@@ -84,7 +84,7 @@ struct CatalogRow<Chip: View, Detail: View>: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(name)
                     .foregroundStyle(Theme.Colors.highlighted)
-                    .lineLimit(isLarge ? nil : 1)
+                    .lineLimit(isLarge ? nil : 2)
                 detail
             }
         }

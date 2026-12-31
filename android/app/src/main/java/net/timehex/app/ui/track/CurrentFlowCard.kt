@@ -181,9 +181,9 @@ private fun TagRow(tags: List<Tag>, canEdit: Boolean, onEditTags: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Outlined.Sell, contentDescription = null, modifier = Modifier.size(16.dp), tint = TimeHexTheme.colors.text)
+        Icon(Icons.Outlined.Sell, contentDescription = null, modifier = Modifier.size(16.dp), tint = TimeHexTheme.colors.muted)
         if (tags.isEmpty()) {
-            Text("Add Tags", style = MaterialTheme.typography.labelLarge, color = TimeHexTheme.colors.text)
+            Text("Add Tags", style = MaterialTheme.typography.labelLarge, color = TimeHexTheme.colors.muted)
         } else {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 tags.forEach { TagChip(it.code, it.color) }
@@ -265,7 +265,8 @@ private fun RunningControls(
     onSplit: () -> Unit,
     onEditTags: () -> Unit,
 ) = BoxWithConstraints {
-    val stacked = maxWidth / LocalDensity.current.fontScale < 190.dp
+    // Half of what the menu and the gaps leave, against "Switch" with its icon and padding.
+    val stacked = (maxWidth - 72.dp) / 2 < 48.dp + 46.dp * LocalDensity.current.fontScale
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (stacked) StopButton(canEdit, onStop, Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -85,11 +85,6 @@ struct SignInView: View {
             appleButton
         }
         .panel(padding: 20)
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.Metrics.cornerRadius)
-                .strokeBorder(Theme.Colors.border, lineWidth: 1)
-                .allowsHitTesting(false)
-        )
     }
 
     @ViewBuilder

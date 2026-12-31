@@ -73,9 +73,11 @@ struct GoalRow: View {
 
     private var barAndAmount: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(alignment: .center, spacing: 12) {
-                bar.frame(minWidth: 96)
-                amount.fixedSize()
+            if !typeSize.isAccessibilitySize {
+                HStack(alignment: .center, spacing: 12) {
+                    bar.frame(minWidth: 96)
+                    amount.fixedSize()
+                }
             }
             VStack(alignment: .leading, spacing: 6) {
                 bar

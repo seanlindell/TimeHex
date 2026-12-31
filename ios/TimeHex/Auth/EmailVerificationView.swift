@@ -114,11 +114,6 @@ struct EmailVerificationView: View {
             .disabled(session.isVerifyingEmail || session.isResendingVerification)
         }
         .panel(padding: 20)
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.Metrics.cornerRadius)
-                .strokeBorder(Theme.Colors.border, lineWidth: 1)
-                .allowsHitTesting(false)
-        )
     }
 
     private var secondaryActions: some View {

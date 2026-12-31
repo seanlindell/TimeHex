@@ -41,6 +41,10 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.launch
@@ -133,10 +137,15 @@ class HistoryScreen(private val model: SignedInModel) : Screen() {
                     modifier = Modifier.semantics { heading() },
                 )
                 Text(
-                    when {
-                        average != null -> "Average completion ${scoreText(average)}"
-                        isLoading -> "Loading…"
-                        else -> "No goal data this month"
+                    buildAnnotatedString {
+                        when {
+                            average != null -> {
+                                withStyle(SpanStyle(TimeHexTheme.colors.highlighted, fontWeight = FontWeight.Bold)) { append(scoreText(average)) }
+                                append(" average completion")
+                            }
+                            isLoading -> append("Loading…")
+                            else -> append("No goal data this month")
+                        }
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = TimeHexTheme.colors.muted,

@@ -2,7 +2,6 @@ package net.timehex.app.ui.auth
 
 import androidx.activity.compose.BackHandler
 import androidx.browser.customtabs.CustomTabsIntent
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -116,7 +115,7 @@ internal fun AuthColumn(modifier: Modifier = Modifier, content: @Composable Colu
 @Composable
 internal fun AuthPanel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Panel(
-        modifier = modifier.border(1.dp, TimeHexTheme.colors.border, MaterialTheme.shapes.medium),
+        modifier = modifier,
         contentPadding = PaddingValues(20.dp),
     ) {
         Column(

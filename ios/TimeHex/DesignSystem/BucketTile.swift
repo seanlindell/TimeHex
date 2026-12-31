@@ -11,7 +11,9 @@ struct BucketTile: View {
     let code: String
     let name: String
     let colorHex: String?
+    var detail: String?
     var isSelected = false
+    var isFavorite = false
     var radius: CGFloat = 18
 
     @ScaledMetric(relativeTo: .title3) private var minHeight: CGFloat = 92
@@ -25,6 +27,13 @@ struct BucketTile: View {
                     .foregroundStyle(Color.ink(colorHex))
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
+                if isFavorite {
+                    Image(systemName: "star.fill")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.ink(colorHex))
+                        .padding(.top, 6)
+                        .accessibilityLabel(Text("Favorite"))
+                }
                 Spacer(minLength: 0)
                 if isSelected {
                     Image(systemName: "checkmark.circle.fill")
@@ -33,11 +42,18 @@ struct BucketTile: View {
                 }
             }
             Spacer(minLength: 0)
-            Text(name)
-                .font(Theme.Typography.footnoteStrong)
-                .foregroundStyle(Theme.Colors.highlighted)
-                .lineLimit(3)
-                .multilineTextAlignment(.leading)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name)
+                    .font(Theme.Typography.footnoteStrong)
+                    .foregroundStyle(Theme.Colors.highlighted)
+                    .lineLimit(3)
+                    .multilineTextAlignment(.leading)
+                if let detail {
+                    Text(detail)
+                        .font(Theme.Typography.caption)
+                        .foregroundStyle(Theme.Colors.text)
+                }
+            }
         }
         .padding(13)
         .frame(maxWidth: .infinity, minHeight: minHeight, maxHeight: .infinity, alignment: .topLeading)

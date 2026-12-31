@@ -36,6 +36,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import java.text.NumberFormat
@@ -53,6 +55,7 @@ import net.timehex.app.model.Bucket
 import net.timehex.app.model.Goal
 import net.timehex.app.ui.SignedInModel
 import net.timehex.app.ui.components.BucketChip
+import net.timehex.app.ui.components.BucketTile
 import net.timehex.app.ui.components.CatalogRow
 import net.timehex.app.ui.components.ChipColumn
 import net.timehex.app.ui.components.ChipSize
@@ -181,6 +184,14 @@ class GoalEditorScreen(private val model: SignedInModel, private val goalId: Int
     @Composable
     private fun Form(draft: GoalDraft, nav: Navigator) {
         val store = model.goals
+        BucketTile(
+            draft.code.trim().ifEmpty { "CODE" },
+            draft.name.trim().ifEmpty { "Goal name" },
+            draft.colorHex,
+            Modifier.padding(top = 16.dp, bottom = 8.dp).heightIn(min = 104.dp).clearAndSetSemantics { contentDescription = "Preview" },
+            detail = "${weightText(draft.weight)} weight",
+            isFavorite = draft.favorite,
+        )
         IdentityFields(
             "Goal name", draft.originalCode,
             draft.name, { value -> update { it.copy(name = value) } },

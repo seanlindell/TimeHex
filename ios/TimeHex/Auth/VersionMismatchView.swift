@@ -52,11 +52,6 @@ struct VersionMismatchView: View {
                     .disabled(isChecking)
                 }
                 .panel(padding: 20)
-                .overlay(
-                    RoundedRectangle(cornerRadius: Theme.Metrics.cornerRadius)
-                        .strokeBorder(Theme.Colors.border, lineWidth: 1)
-                        .allowsHitTesting(false)
-                )
 
                 Button("Change server") { isShowingServerPicker = true }
                     .tint(Theme.Colors.primary)

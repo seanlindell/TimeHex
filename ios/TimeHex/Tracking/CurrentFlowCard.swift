@@ -181,7 +181,7 @@ struct CurrentFlowCard: View {
         Button(action: onSwitch) {
             controlLabel("Switch", systemImage: "arrow.left.arrow.right", allowScaling: allowScaling)
         }
-        .buttonStyle(.themed(.quiet))
+        .buttonStyle(.themed(.raised))
     }
 
     @ViewBuilder
@@ -225,7 +225,7 @@ struct CurrentFlowCard: View {
                     .font(.body.weight(.bold))
                     .foregroundStyle(Theme.Colors.highlighted)
                     .frame(width: 44, height: 44)
-                    .background(Theme.Colors.inset.opacity(0.6), in: .rect(cornerRadius: Theme.Metrics.controlRadius))
+                    .background(Theme.Colors.panel, in: .rect(cornerRadius: Theme.Metrics.controlRadius))
             }
             .accessibilityLabel(Text("More timer actions"))
         } else {
@@ -234,7 +234,7 @@ struct CurrentFlowCard: View {
             } label: {
                 controlLabel("More", systemImage: "ellipsis.circle", allowScaling: true)
             }
-            .buttonStyle(.themed(.quiet))
+            .buttonStyle(.themed(.raised))
             .accessibilityLabel(Text("More timer actions"))
         }
     }
@@ -252,7 +252,7 @@ struct CurrentFlowCard: View {
         VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
             Text("Nothing running")
                 .font(Theme.Typography.sectionTitle)
-                .foregroundStyle(Theme.Colors.muted)
+                .foregroundStyle(Theme.Colors.highlighted)
 
             Button(action: onStart) {
                 Label("Start Tracking", systemImage: "play.fill")

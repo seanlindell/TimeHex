@@ -85,7 +85,27 @@ struct GoalEditorView: View {
     // MARK: - Form
 
     private func form(_ draft: Binding<GoalDraft>) -> some View {
-        ThemedForm {
+        let goal = draft.wrappedValue
+        let code = goal.code.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = goal.name.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        return ThemedForm {
+            Section {
+                BucketTile(
+                    code: code.isEmpty ? "—" : code,
+                    name: name.isEmpty ? "New goal" : name,
+                    colorHex: goal.colorHex,
+                    detail: "\(Self.percent(goal.weight)) weight",
+                    isFavorite: goal.favorite,
+                    // The row it stands in clips to about this.
+                    radius: 26
+                )
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text("Preview"))
+            }
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+
             IdentityFields(
                 namePrompt: "Goal name",
                 originalCode: draft.wrappedValue.originalCode,
@@ -114,10 +134,14 @@ struct GoalEditorView: View {
         }
     }
 
+    private static func percent(_ weight: Double) -> String {
+        weight.formatted(.percent.precision(.fractionLength(0 ... 2)))
+    }
+
     private func weightSection(_ draft: Binding<GoalDraft>) -> some View {
         Section {
             Stepper(value: draft.weight, in: 0.05 ... 10, step: 0.05) {
-                LabeledContent("Weight", value: draft.wrappedValue.weight.formatted(.percent.precision(.fractionLength(0 ... 2))))
+                LabeledContent("Weight", value: Self.percent(draft.wrappedValue.weight))
             }
 
             Toggle("Favorite", isOn: draft.favorite)
