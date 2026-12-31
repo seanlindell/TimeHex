@@ -14,28 +14,34 @@ struct UserColorBar: View {
     /// Where to draw a target on it, each 0...1.
     var marks: [Double] = []
 
+    private static let height: CGFloat = 8
+    private static let markHeight: CGFloat = 16
+
     var body: some View {
         GeometryReader { geometry in
+            let width = geometry.size.width
             ZStack(alignment: .leading) {
-                Capsule().fill(Theme.Colors.inset)
+                Capsule()
+                    .fill(Theme.Colors.inset)
+                    .frame(height: Self.height)
 
                 if fraction > 0 {
                     Capsule()
                         .fill(Color.bucket(colorHex))
                         .overlay(Capsule().strokeBorder(Theme.Colors.muted.opacity(0.4), lineWidth: 1))
-                        .frame(width: max(8, geometry.size.width * min(fraction, 1)))
+                        .frame(width: min(width, max(Self.height, width * min(fraction, 1))), height: Self.height)
                 }
 
                 ForEach(marks, id: \.self) { mark in
                     Capsule()
                         .fill(Theme.Colors.highlighted)
-                        .frame(width: 2, height: 16)
-                        .offset(x: geometry.size.width * mark - 1)
+                        .frame(width: 2, height: Self.markHeight)
+                        .offset(x: min(max(0, width * mark - 1), max(0, width - 2)))
                 }
             }
             .frame(maxHeight: .infinity)
         }
-        .frame(height: 8)
+        .frame(height: marks.isEmpty ? Self.height : Self.markHeight)
         .accessibilityHidden(true)
     }
 }

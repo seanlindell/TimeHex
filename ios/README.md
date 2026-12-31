@@ -89,12 +89,12 @@ TimeHex/                 the app target
   Networking/    Reachability (NetworkMonitor)
   Timezone/      Account-timezone store, mismatch prompt, and the store for the
                  account's other settings, its 12/24-hour clock among them
-  DesignSystem/  App-only components (entry rows, offline banner)
+  DesignSystem/  The app's own pieces: the hexagon score, the day band, bucket
+                 tiles and bars, panels and buttons, entry rows, the logo
   Tracking/      The Track tab: TrackingStore, the current-flow screen, today's
                  entries, and the bucket/tag/entry pickers and editors
   Reporting/     The Goals and History tabs and the day-detail screen: goal
-                 rings, the month calendar, the bucket doughnut, and the
-                 hourly heatmap
+                 rows, the month calendar, and the hourly heatmap
   Management/    Bucket, tag, goal, and goal-override lifecycles: one store per
                  kind, their list and form screens, and the shared form fields
                  (code/colour, duration wheels)
@@ -105,8 +105,9 @@ TimeHexShared/           compiled into the app, the widgets and the watch app
   Networking/    APIClient, typed errors, the server picker's address parsing,
                  reachability probe and stored selection, endpoint methods
   Auth/          Keychain device-token storage (shared access group)
-  DesignSystem/  Theme tokens, colour parsing, duration/gradient formatting,
-                 bucket chips
+  DesignSystem/  The palette and the theme tokens, what is painted from a
+                 picked colour, duration/gradient formatting, bucket chips
+  Fonts/         Manrope and its license
   Intents/       The intents widget buttons run
   LiveActivity/  ActivityKit attributes, the start/update/end controller, and
                  the background poll that keeps a showing activity current
@@ -362,6 +363,29 @@ or token for simulator testing.
   Screen, or in the Dynamic Island is `Text(timerInterval:)`, which the system
   advances — a timeline entry or Live Activity update per second would blow
   WidgetKit's daily budget in under a minute.
+
+## Look and theme
+
+The app looks like the web app and behaves like an iPhone app: the web's
+colours, typeface, hexagon and day band, inside the system's tab bar, lists,
+sheets and swipe actions.
+
+- **One `Palette` holds every colour the app paints with**, light and dark, under
+  the web's names (`main.css`). Read them through `Theme.Colors`; a screen never
+  names a colour of its own. `.themed(palette)` on the root view recolours
+  everything below it, sheets included, so a second theme is a second
+  `Palette`. The widgets draw with the default one: a chosen theme would reach
+  them through the App Group, as the tracking snapshot does.
+- **A colour somebody picked** (bucket, tag, goal) is data, not theme. Fills use
+  it as it is; text uses `ink`, a border uses `edge` and a background uses the
+  tint (`UserColor.swift`), which keep it readable on any palette.
+- **The score gradient** is the web's `getGradientColor` in both modes.
+- **Type** is Manrope through `Theme.Typography`, which scales with Dynamic
+  Type. At accessibility sizes a row stacks instead of truncating.
+- `TimeHexShared` also compiles into the watch app, which keeps its own look
+  behind `#if os(watchOS)`.
+- `ThemeTests` checks the palette's contrast and that a palette reaches the
+  screen.
 
 ## Simulator caveats
 
