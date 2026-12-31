@@ -270,6 +270,11 @@ and `snapshots:` sections of `pnpm-lock.yaml` and run `pnpm install`, which
 re-resolves just that subtree. `pnpm update` rewrites unrelated `package.json`
 ranges on pnpm 9, and `pnpm.overrides` does not move a stale snapshot.
 
+The `pnpm.overrides` in `package.json` and `extension/package.json` each clear a
+security alert where the parent package named in the key still asks for a
+vulnerable version. When that parent's own range allows a patched one, remove
+the override.
+
 ### The heavy-work lock
 
 `pnpm test:e2e`, `test:e2e:only` and `test:dev` run one at a time on a machine:
