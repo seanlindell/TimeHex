@@ -26,10 +26,12 @@ struct TimeTrackingSection: View {
                 }
                 .pickerStyle(.navigationLink)
             } header: {
-                Text("Time tracking")
+                SectionHeading(title: "Time tracking")
             } footer: {
-                if settings.clockFormat != nil {
-                    Text("Automatic shows times of day the way this device does.")
+                SectionFooter {
+                    if settings.clockFormat != nil {
+                        Text("Automatic shows times of day the way this device does.")
+                    }
                 }
             }
             .disabled(store.saving != nil)
@@ -76,17 +78,19 @@ struct UsernameEditorSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 Section {
                     TextField("Username", text: $username)
                         .textContentType(.name)
                         .submitLabel(.done)
                         .onSubmit(save)
                 } footer: {
-                    if let saveError {
-                        Text(saveError).foregroundStyle(Theme.Colors.danger)
-                    } else if IdentityFields.nameTooLong(username) {
-                        Text("Use at most 255 characters.").foregroundStyle(Theme.Colors.danger)
+                    SectionFooter {
+                        if let saveError {
+                            Text(saveError).foregroundStyle(Theme.Colors.error)
+                        } else if IdentityFields.nameTooLong(username) {
+                            Text("Use at most 255 characters.").foregroundStyle(Theme.Colors.error)
+                        }
                     }
                 }
             }
@@ -152,19 +156,21 @@ struct TimezonePickerView: View {
 
     var body: some View {
         let matches = Self.matches(store.selectable(options), query: query)
-        List(matches) { option in
-            Button {
-                // Left active, the search bar stays on screen over Settings.
-                searching = false
-                dismiss()
-                if option.name != store.accountTimeZoneName {
-                    onSelect(option.name)
+        ThemedList {
+            ForEach(matches) { option in
+                Button {
+                    // Left active, the search bar stays on screen over Settings.
+                    searching = false
+                    dismiss()
+                    if option.name != store.accountTimeZoneName {
+                        onSelect(option.name)
+                    }
+                } label: {
+                    row(option)
                 }
-            } label: {
-                row(option)
+                .tint(Theme.Colors.highlighted)
+                .accessibilityAddTraits(option.name == store.accountTimeZoneName ? .isSelected : [])
             }
-            .tint(Theme.Colors.label)
-            .accessibilityAddTraits(option.name == store.accountTimeZoneName ? .isSelected : [])
         }
         .overlay {
             if options.isEmpty {

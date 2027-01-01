@@ -26,7 +26,7 @@ struct FlowLiveActivity: Widget {
                     HStack(spacing: 6) {
                         BucketDot(colorHex: context.state.bucketColorHex, size: 9)
                         Text(context.state.bucketName)
-                            .font(.subheadline.weight(.semibold))
+                            .font(Theme.Typography.subheadlineStrong)
                             .lineLimit(1)
                     }
                     .padding(.leading, 4)
@@ -35,7 +35,7 @@ struct FlowLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.trailing) {
                     FlowTimerText(start: context.state.startedAt)
                         .frame(maxWidth: 78, alignment: .trailing)
-                        .foregroundStyle(Color.bucket(context.state.bucketColorHex))
+                        .foregroundStyle(Color.ink(context.state.bucketColorHex))
                         .padding(.trailing, 4)
                 }
 
@@ -43,7 +43,7 @@ struct FlowLiveActivity: Widget {
                     VStack(spacing: 6) {
                         if let description = context.state.flowDescription {
                             Text(description)
-                                .font(.caption)
+                                .font(Theme.Typography.caption)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                         }
@@ -59,11 +59,11 @@ struct FlowLiveActivity: Widget {
             } compactLeading: {
                 BucketDot(colorHex: context.state.bucketColorHex, size: 8)
             } compactTrailing: {
-                FlowTimerText(start: context.state.startedAt, font: .caption2.monospacedDigit())
+                FlowTimerText(start: context.state.startedAt, font: Theme.Typography.manrope(11, relativeTo: .caption2).monospacedDigit())
                     // The compact region is narrow; without a cap the timer
                     // pushes the island wider every time it gains a digit.
                     .frame(maxWidth: 44)
-                    .foregroundStyle(Color.bucket(context.state.bucketColorHex))
+                    .foregroundStyle(Color.ink(context.state.bucketColorHex))
             } minimal: {
                 BucketDot(colorHex: context.state.bucketColorHex, size: 8)
             }
@@ -83,18 +83,18 @@ private struct LockScreenFlowView: View {
                 HStack(spacing: 6) {
                     BucketDot(colorHex: context.state.bucketColorHex, size: 9)
                     Text(context.state.bucketName)
-                        .font(.subheadline.weight(.semibold))
+                        .font(Theme.Typography.subheadlineStrong)
                         .lineLimit(1)
                 }
 
                 FlowTimerText(start: context.state.startedAt)
-                    .foregroundStyle(Color.bucket(context.state.bucketColorHex))
+                    .foregroundStyle(Color.ink(context.state.bucketColorHex))
 
                 if context.isStale {
                     StaleNotice()
                 } else if let description = context.state.flowDescription {
                     Text(description)
-                        .font(.caption)
+                        .font(Theme.Typography.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
@@ -106,8 +106,8 @@ private struct LockScreenFlowView: View {
             StopFlowButton(colorHex: context.state.bucketColorHex)
         }
         .padding()
-        .activityBackgroundTint(Color.bucket(context.state.bucketColorHex).opacity(0.12))
-        .activitySystemActionForegroundColor(Color.bucket(context.state.bucketColorHex))
+        .activityBackgroundTint(Color.tint(context.state.bucketColorHex))
+        .activitySystemActionForegroundColor(Color.ink(context.state.bucketColorHex))
     }
 }
 
@@ -122,13 +122,13 @@ private struct StopFlowButton: View {
     var body: some View {
         Button(intent: StopFlowIntent()) {
             Label("Stop", systemImage: "stop.fill")
-                .font(.subheadline.weight(.semibold))
+                .font(Theme.Typography.subheadlineStrong)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
         }
         .buttonStyle(.plain)
         .background(Color.bucket(colorHex).opacity(0.22), in: .capsule)
-        .tint(Color.bucket(colorHex))
+        .tint(Color.ink(colorHex))
         .accessibilityLabel(Text("Stop tracking"))
     }
 }
@@ -144,12 +144,12 @@ private struct RefreshFlowButton: View {
     var body: some View {
         Button(intent: RefreshFlowIntent()) {
             Image(systemName: "arrow.clockwise")
-                .font(.subheadline.weight(.semibold))
+                .font(Theme.Typography.subheadlineStrong)
                 .padding(8)
         }
         .buttonStyle(.plain)
         .background(Color.bucket(colorHex).opacity(0.12), in: .circle)
-        .tint(Color.bucket(colorHex))
+        .tint(Color.ink(colorHex))
         .accessibilityLabel(Text("Refresh"))
     }
 }
@@ -164,7 +164,7 @@ private struct StaleNotice: View {
     var body: some View {
         Button(intent: RefreshFlowIntent()) {
             Label("May be out of date — tap to refresh", systemImage: "exclamationmark.triangle.fill")
-                .font(.caption2)
+                .font(Theme.Typography.manrope(11, relativeTo: .caption2))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)

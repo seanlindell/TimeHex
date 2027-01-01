@@ -34,6 +34,9 @@ struct CurrentFlowCard: View {
     var onEditTags: () -> Void
 
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     var body: some View {
         Group {
@@ -43,50 +46,71 @@ struct CurrentFlowCard: View {
                 idle
             }
         }
-        .padding(Theme.Metrics.contentPadding)
+        .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.Colors.elevated, in: RoundedRectangle(cornerRadius: Theme.Metrics.cornerRadius))
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.Metrics.cornerRadius)
-                .strokeBorder(borderColor, lineWidth: flow.isRunning ? 2 : 1)
-        )
-    }
-
-    private var borderColor: Color {
-        flow.isRunning ? .bucket(flow.timeBucketColor) : Theme.Colors.separator
+        .modifier(FlowCardBlock(colorHex: flow.isRunning ? flow.timeBucketColor : nil, isRunning: flow.isRunning))
     }
 
     // MARK: - Running
 
     private func running(start: Date) -> some View {
         VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
-            HStack(spacing: Theme.Metrics.rowSpacing) {
-                BucketChip(code: flow.timeBucketCode ?? "—", colorHex: flow.timeBucketColor)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(flow.timeBucketName ?? "No bucket")
-                        .font(Theme.Typography.sectionTitle)
-
-                    if let description = flow.description, !description.isEmpty {
-                        Text(description)
-                            .font(.footnote)
-                            .foregroundStyle(Theme.Colors.secondaryLabel)
-                            .lineLimit(2)
+            if isWide {
+                HStack(alignment: .top, spacing: 24) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        bucket
+                        tagRow
                     }
+                    Spacer(minLength: 0)
+                    elapsed(since: start, alignment: .trailing)
                 }
-
-                Spacer(minLength: 0)
+            } else {
+                bucket
+                elapsed(since: start, alignment: .leading)
+                tagRow
             }
 
+            runningControls
+        }
+    }
+
+    /// Room for the time beside the bucket. On a phone on its side, that is also
+    /// what keeps Stop above the tab bar.
+    private var isWide: Bool {
+        !typeSize.isAccessibilitySize && (horizontalSizeClass == .regular || verticalSizeClass == .compact)
+    }
+
+    private var bucket: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(flow.timeBucketCode ?? "—")
+                .font(Theme.Typography.manrope(32, .heavy, relativeTo: .title))
+                .tracking(-1.2)
+                .foregroundStyle(Color.ink(flow.timeBucketColor))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+
+            Text(flow.timeBucketName ?? "No bucket")
+                .font(Theme.Typography.headline)
+                .foregroundStyle(Theme.Colors.highlighted)
+
+            if let description = flow.description, !description.isEmpty {
+                Text(description)
+                    .font(Theme.Typography.subheadline)
+                    .foregroundStyle(Theme.Colors.text)
+                    .lineLimit(2)
+            }
+        }
+    }
+
+    /// Secondary text on the bucket's tint is `text`: `muted` is made for a panel,
+    /// and a white bucket's tint in dark mode leaves it too faint to read.
+    private func elapsed(since start: Date, alignment: HorizontalAlignment) -> some View {
+        VStack(alignment: alignment, spacing: 0) {
             ElapsedTimerText(start: start)
 
             Text("Started \(ClockText.time(start, timeZone: timeZone, locale: locale))")
-                .font(.caption)
-                .foregroundStyle(Theme.Colors.tertiaryLabel)
-
-            tagRow
-
-            runningControls
+                .font(Theme.Typography.footnote)
+                .foregroundStyle(Theme.Colors.text)
         }
     }
 
@@ -94,13 +118,13 @@ struct CurrentFlowCard: View {
         Button(action: onEditTags) {
             HStack(spacing: 6) {
                 Image(systemName: "tag")
-                    .font(.caption)
-                    .foregroundStyle(Theme.Colors.secondaryLabel)
+                    .font(Theme.Typography.caption)
+                    .foregroundStyle(Theme.Colors.text)
 
                 if tags.isEmpty {
                     Text("Add Tags")
-                        .font(.caption)
-                        .foregroundStyle(Theme.Colors.secondaryLabel)
+                        .font(Theme.Typography.footnoteStrong)
+                        .foregroundStyle(Theme.Colors.text)
                 } else {
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 4) { tagChips }
@@ -108,6 +132,8 @@ struct CurrentFlowCard: View {
                     }
                 }
             }
+            .frame(minHeight: 32)
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .disabled(!canEdit)
@@ -149,20 +175,15 @@ struct CurrentFlowCard: View {
     private func stopButton(allowScaling: Bool) -> some View {
         Button(role: .destructive, action: onStop) {
             controlLabel("Stop", systemImage: "stop.fill", allowScaling: allowScaling)
-                // Without this the symbol renders in the app's accent
-                // colour — a green stop square on a red button.
-                .foregroundStyle(.white)
         }
-        .buttonStyle(.borderedProminent)
-        .tint(Theme.Colors.danger)
+        .buttonStyle(.themed(.danger))
     }
 
     private func switchButton(allowScaling: Bool) -> some View {
         Button(action: onSwitch) {
             controlLabel("Switch", systemImage: "arrow.left.arrow.right", allowScaling: allowScaling)
         }
-        .buttonStyle(.bordered)
-        .tint(Theme.Colors.primary)
+        .buttonStyle(.themed(.raised))
     }
 
     @ViewBuilder
@@ -202,8 +223,11 @@ struct CurrentFlowCard: View {
             Menu {
                 moreMenuActions
             } label: {
-                Image(systemName: "ellipsis.circle")
-                    .font(.title2)
+                Image(systemName: "ellipsis")
+                    .font(.body.weight(.bold))
+                    .foregroundStyle(Theme.Colors.highlighted)
+                    .frame(width: 44, height: 44)
+                    .background(Theme.Colors.panel, in: .rect(cornerRadius: Theme.Metrics.controlRadius))
             }
             .accessibilityLabel(Text("More timer actions"))
         } else {
@@ -212,8 +236,7 @@ struct CurrentFlowCard: View {
             } label: {
                 controlLabel("More", systemImage: "ellipsis.circle", allowScaling: true)
             }
-            .buttonStyle(.bordered)
-            .tint(.secondary)
+            .buttonStyle(.themed(.raised))
             .accessibilityLabel(Text("More timer actions"))
         }
     }
@@ -231,43 +254,59 @@ struct CurrentFlowCard: View {
         VStack(alignment: .leading, spacing: Theme.Metrics.rowSpacing) {
             Text("Nothing running")
                 .font(Theme.Typography.sectionTitle)
-                .foregroundStyle(Theme.Colors.secondaryLabel)
+                .foregroundStyle(Theme.Colors.highlighted)
 
             Button(action: onStart) {
-                // Text alone, not a `Label`: a Label centres icon and text as
-                // one group, which leaves the words visibly off-centre in a
-                // full-width button. (The play symbol also inherited the accent
-                // colour here, rendering green-on-green.)
-                Text("Start Tracking")
+                Label("Start Tracking", systemImage: "play.fill")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .tint(Theme.Colors.primary)
+            .buttonStyle(.themed(isLarge: true))
             .disabled(!canEdit)
 
             if !quickStartBuckets.isEmpty {
                 Text("Recent")
-                    .font(.caption)
-                    .foregroundStyle(Theme.Colors.tertiaryLabel)
+                    .font(Theme.Typography.footnoteStrong)
+                    .foregroundStyle(Theme.Colors.muted)
 
                 // One tap, for the buckets this device actually uses.
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(quickStartBuckets) { bucket in
-                            Button {
-                                onQuickStart(bucket.id)
-                            } label: {
-                                BucketChip(code: bucket.code, colorHex: bucket.color, size: .compact)
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(!canEdit)
-                            .accessibilityLabel(Text("Start \(bucket.name)"))
-                        }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { quickStarts(fillsWidth: true) }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) { quickStarts(fillsWidth: false) }
                     }
+                    .scrollClipDisabled()
                 }
-                .scrollClipDisabled()
             }
+        }
+    }
+
+    private func quickStarts(fillsWidth: Bool) -> some View {
+        ForEach(quickStartBuckets) { bucket in
+            Button {
+                onQuickStart(bucket.id)
+            } label: {
+                BucketChip(code: bucket.code, colorHex: bucket.color, fillsWidth: fillsWidth)
+                    .fixedSize(horizontal: !fillsWidth, vertical: true)
+                    .frame(minHeight: 44)
+            }
+            .buttonStyle(.plain)
+            .disabled(!canEdit)
+            .accessibilityLabel(Text("Start \(bucket.name)"))
+        }
+    }
+}
+
+/// While a timer runs, the card is the bucket's own block, as large as a bucket
+/// is ever drawn. With nothing running it is a plain panel.
+private struct FlowCardBlock: ViewModifier {
+    let colorHex: String?
+    let isRunning: Bool
+
+    func body(content: Content) -> some View {
+        if isRunning {
+            content.bucketBlock(colorHex, radius: 24, outline: 4)
+        } else {
+            content.background(Theme.Colors.panel, in: .rect(cornerRadius: 24))
         }
     }
 }

@@ -16,7 +16,7 @@ struct BucketManagementView: View {
     @State private var pendingErase: Bucket?
 
     var body: some View {
-        List {
+        ThemedList {
             if store.isOffline || store.loadError != nil {
                 Section { statusBanner }
                     .listRowBackground(Color.clear)
@@ -75,7 +75,7 @@ struct BucketManagementView: View {
         Section {
             if store.active.isEmpty, store.hasLoaded || store.loadError == nil {
                 Text(store.hasLoaded ? "No buckets yet. Add one to start tracking." : "Loading…")
-                    .foregroundStyle(Theme.Colors.secondaryLabel)
+                    .foregroundStyle(Theme.Colors.muted)
             } else {
                 ForEach(store.active) { bucket in
                     Button {
@@ -88,15 +88,15 @@ struct BucketManagementView: View {
                         Button("Delete", systemImage: "trash", role: .destructive) {
                             Task { await store.delete(id: bucket.id) }
                         }
-                        .tint(Theme.Colors.danger)
+                        .tint(Theme.Colors.error)
                     }
                     .disabled(!store.canEdit)
                 }
             }
-        } header: {
-            Text("Buckets")
         } footer: {
-            Text("A bucket is a category you track time against. Deleting one keeps its entries.")
+            SectionFooter {
+                Text("A bucket is a category you track time against. Deleting one keeps its entries.")
+            }
         }
     }
 
@@ -111,7 +111,7 @@ struct BucketManagementView: View {
                         Task { await store.restore(id: bucket.id) }
                     }
                     .labelStyle(.iconOnly)
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.themed(.quiet))
 
                     Button("Delete Forever", systemImage: "trash", role: .destructive) {
                         Task {
@@ -121,15 +121,16 @@ struct BucketManagementView: View {
                         }
                     }
                     .labelStyle(.iconOnly)
-                    .buttonStyle(.bordered)
-                    .tint(Theme.Colors.danger)
+                    .buttonStyle(.themed(.quietDanger))
                 }
                 .disabled(!store.canEdit)
             }
         } header: {
-            Text("Deleted")
+            SectionHeading(title: "Deleted")
         } footer: {
-            Text("Deleted buckets keep their entries. Restore one to use it again, or delete it forever to erase both.")
+            SectionFooter {
+                Text("Deleted buckets keep their entries. Restore one to use it again, or delete it forever to erase both.")
+            }
         }
     }
 
@@ -216,15 +217,8 @@ struct BucketManagementRow: View {
     let bucket: Bucket
 
     var body: some View {
-        HStack(spacing: Theme.Metrics.rowSpacing) {
-            BucketChip(code: bucket.code, colorHex: bucket.color, size: .compact)
-
-            Text(bucket.name)
-                .foregroundStyle(Theme.Colors.label)
-                .lineLimit(1)
-
-            Spacer(minLength: 8)
-        }
-        .contentShape(Rectangle())
+        CatalogRow(name: bucket.name) {
+            ChipColumn(code: bucket.code, colorHex: bucket.color)
+        } detail: {}
     }
 }

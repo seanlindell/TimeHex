@@ -85,7 +85,27 @@ struct GoalEditorView: View {
     // MARK: - Form
 
     private func form(_ draft: Binding<GoalDraft>) -> some View {
-        Form {
+        let goal = draft.wrappedValue
+        let code = goal.code.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = goal.name.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        return ThemedForm {
+            Section {
+                BucketTile(
+                    code: code.isEmpty ? "—" : code,
+                    name: name.isEmpty ? "New goal" : name,
+                    colorHex: goal.colorHex,
+                    detail: "\(Self.percent(goal.weight)) weight",
+                    isFavorite: goal.favorite,
+                    // The row it stands in clips to about this.
+                    radius: 26
+                )
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text("Preview"))
+            }
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+
             IdentityFields(
                 namePrompt: "Goal name",
                 originalCode: draft.wrappedValue.originalCode,
@@ -114,15 +134,21 @@ struct GoalEditorView: View {
         }
     }
 
+    private static func percent(_ weight: Double) -> String {
+        weight.formatted(.percent.precision(.fractionLength(0 ... 2)))
+    }
+
     private func weightSection(_ draft: Binding<GoalDraft>) -> some View {
         Section {
             Stepper(value: draft.weight, in: 0.05 ... 10, step: 0.05) {
-                LabeledContent("Weight", value: draft.wrappedValue.weight.formatted(.percent.precision(.fractionLength(0 ... 2))))
+                LabeledContent("Weight", value: Self.percent(draft.wrappedValue.weight))
             }
 
             Toggle("Favorite", isOn: draft.favorite)
         } footer: {
-            Text("Weight decides how much this goal pulls on the day's overall percentage, relative to your other goals.")
+            SectionFooter {
+                Text("Weight decides how much this goal pulls on the day's overall percentage, relative to your other goals.")
+            }
         }
     }
 
@@ -136,9 +162,11 @@ struct GoalEditorView: View {
                 }
             }
         } footer: {
-            if draft.wrappedValue.buckets.isEmpty {
-                Text("A goal needs at least one bucket — that's the time it counts.")
-                    .foregroundStyle(Theme.Colors.danger)
+            SectionFooter {
+                if draft.wrappedValue.buckets.isEmpty {
+                    Text("A goal needs at least one bucket — that's the time it counts.")
+                        .foregroundStyle(Theme.Colors.error)
+                }
             }
         }
     }
@@ -158,17 +186,19 @@ struct GoalEditorView: View {
             // phone, and the abbreviation that would fit stops explaining what
             // the option does.
         } header: {
-            Text("Daily limits")
+            SectionHeading(title: "Daily limits")
         } footer: {
-            if let impossible = draft.wrappedValue.impossibleRanges.first {
-                Text("\(impossible.timeType.label) has a minimum above its maximum, so it can never be met.")
-                    .foregroundStyle(Theme.Colors.danger)
+            SectionFooter {
+                if let impossible = draft.wrappedValue.impossibleRanges.first {
+                    Text("\(impossible.timeType.label) has a minimum above its maximum, so it can never be met.")
+                        .foregroundStyle(Theme.Colors.error)
+                }
             }
         }
     }
 
     private func rangeSection(_ range: Binding<GoalRange>) -> some View {
-        Section(range.wrappedValue.timeType.label) {
+        Section(heading: LocalizedStringKey(range.wrappedValue.timeType.label)) {
             DurationField(title: "Minimum", seconds: range.minimum)
             DurationField(title: "Maximum", seconds: range.maximum)
         }
@@ -186,10 +216,12 @@ struct GoalEditorView: View {
                 )
             }
         } footer: {
-            Text("""
-            An override replaces this goal's window for a single day. To change one you already made, \
-            open that day from History and tap its goal.
-            """)
+            SectionFooter {
+                Text("""
+                An override replaces this goal's window for a single day. To change one you already made, \
+                open that day from History and tap its goal.
+                """)
+            }
         }
     }
 
@@ -251,7 +283,7 @@ struct GoalBucketSummary: View {
     var body: some View {
         if buckets.isEmpty {
             Text("None")
-                .foregroundStyle(Theme.Colors.secondaryLabel)
+                .foregroundStyle(Theme.Colors.muted)
         } else {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 4) {
@@ -260,7 +292,7 @@ struct GoalBucketSummary: View {
                     }
                 }
                 Text("\(buckets.count) selected")
-                    .foregroundStyle(Theme.Colors.secondaryLabel)
+                    .foregroundStyle(Theme.Colors.muted)
             }
         }
     }
@@ -276,7 +308,7 @@ struct GoalBucketPicker: View {
     @Binding var selection: [Int]
 
     var body: some View {
-        List {
+        ThemedList {
             section("Buckets", buckets: store.activeBuckets)
 
             if !store.deletedBuckets.isEmpty {
@@ -287,16 +319,16 @@ struct GoalBucketPicker: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    private func section(_ title: String, buckets: [Bucket]) -> some View {
-        Section(title) {
+    private func section(_ title: LocalizedStringKey, buckets: [Bucket]) -> some View {
+        Section(heading: title) {
             ForEach(buckets) { bucket in
                 Button {
                     toggle(bucket.id)
                 } label: {
                     HStack(spacing: Theme.Metrics.rowSpacing) {
-                        BucketChip(code: bucket.code, colorHex: bucket.color, size: .compact)
+                        ChipColumn(code: bucket.code, colorHex: bucket.color)
                         Text(bucket.name)
-                            .foregroundStyle(Theme.Colors.label)
+                            .foregroundStyle(Theme.Colors.highlighted)
                         Spacer(minLength: 8)
                         if selection.contains(bucket.id) {
                             Image(systemName: "checkmark")

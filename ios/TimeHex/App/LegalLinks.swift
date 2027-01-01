@@ -21,7 +21,7 @@ nonisolated enum LegalURLs {
 /// Uses SwiftUI `Link` so VoiceOver reads each row as a link.
 struct LegalSettingsSection: View {
     var body: some View {
-        Section("Legal") {
+        Section(heading: "Legal") {
             legalRow(
                 title: "Privacy Policy",
                 systemImage: "hand.raised",
@@ -40,15 +40,15 @@ struct LegalSettingsSection: View {
             HStack {
                 Label {
                     Text(title)
-                        .foregroundStyle(Theme.Colors.label)
+                        .foregroundStyle(Theme.Colors.highlighted)
                 } icon: {
                     Image(systemName: systemImage)
                         .foregroundStyle(Theme.Colors.primary)
                 }
                 Spacer()
                 Image(systemName: "arrow.up.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Theme.Colors.tertiaryLabel)
+                    .font(Theme.Typography.footnoteStrong)
+                    .foregroundStyle(Theme.Colors.muted)
                     .accessibilityHidden(true)
             }
         }
@@ -66,7 +66,7 @@ struct LegalLinksFooter: View {
             HStack(spacing: 12) {
                 privacyLink
                 Text("·")
-                    .foregroundStyle(Theme.Colors.tertiaryLabel)
+                    .foregroundStyle(Theme.Colors.muted)
                     .accessibilityHidden(true)
                 termsLink
             }
@@ -75,7 +75,7 @@ struct LegalLinksFooter: View {
                 termsLink
             }
         }
-        .font(.footnote)
+        .font(Theme.Typography.footnote)
         .tint(Theme.Colors.primary)
     }
 

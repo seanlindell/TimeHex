@@ -21,14 +21,14 @@ struct OfflineBanner: View {
         Label {
             VStack(alignment: .leading, spacing: 2) {
                 Text("You're offline")
-                    .font(.subheadline.weight(.semibold))
+                    .font(Theme.Typography.subheadlineStrong)
                 Text(detail)
-                    .font(.footnote)
-                    .foregroundStyle(Theme.Colors.secondaryLabel)
+                    .font(Theme.Typography.footnote)
+                    .foregroundStyle(Theme.Colors.muted)
             }
         } icon: {
             Image(systemName: "wifi.slash")
-                .foregroundStyle(Theme.Colors.over)
+                .foregroundStyle(Theme.Colors.warning)
         }
         .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
@@ -50,18 +50,18 @@ struct LoadErrorBanner: View {
     var body: some View {
         HStack(alignment: .top, spacing: Theme.Metrics.rowSpacing) {
             Image(systemName: "exclamationmark.triangle")
-                .foregroundStyle(Theme.Colors.over)
+                .foregroundStyle(Theme.Colors.warning)
 
             Text(error.userMessage)
-                .font(.footnote)
-                .foregroundStyle(Theme.Colors.secondaryLabel)
+                .font(Theme.Typography.footnote)
+                .foregroundStyle(Theme.Colors.muted)
 
             Spacer(minLength: 8)
 
             Button("Retry") {
                 Task { await retry() }
             }
-            .font(.footnote.weight(.semibold))
+            .font(Theme.Typography.footnoteStrong)
         }
         .padding(.vertical, 4)
     }

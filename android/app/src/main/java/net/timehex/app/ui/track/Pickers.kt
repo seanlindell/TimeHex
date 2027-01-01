@@ -1,6 +1,5 @@
 package net.timehex.app.ui.track
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,12 +11,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Search
@@ -25,7 +23,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,26 +32,30 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import net.timehex.app.model.Bucket
 import net.timehex.app.model.Tag
 import net.timehex.app.ui.SignedInModel
 import net.timehex.app.ui.components.BucketChip
+import net.timehex.app.ui.components.BucketTile
 import net.timehex.app.ui.components.ChipSize
 import net.timehex.app.ui.components.EmptyState
 import net.timehex.app.ui.components.TagChip
+import net.timehex.app.ui.components.TileGrid
 import net.timehex.app.ui.manage.BucketManagementScreen
 import net.timehex.app.ui.manage.TagManagementScreen
 import net.timehex.app.ui.nav.Navigator
 import net.timehex.app.ui.nav.Screen
 import net.timehex.app.ui.nav.ScreenTopBar
-import net.timehex.app.ui.theme.TimeHexType
-import net.timehex.app.ui.theme.bucketColor
 
 /**
  * A searchable grid of buckets, recents first. Used as a form of its own
@@ -83,46 +84,33 @@ class BucketPickerScreen(
             buckets.filter { it.name.contains(trimmed, ignoreCase = true) || it.code.contains(trimmed, ignoreCase = true) }
         }
         Scaffold(topBar = { ScreenTopBar(title, nav, this) }) { padding ->
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(108.dp),
-                modifier = Modifier.fillMaxSize().padding(padding),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+            Column(
+                Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                if (buckets.isNotEmpty()) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        OutlinedTextField(
-                            value = query,
-                            onValueChange = { query = it },
-                            placeholder = { Text("Find a bucket") },
-                            leadingIcon = { Icon(Icons.Default.Search, null) },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                if (buckets.isEmpty()) {
+                    EmptyState("No buckets yet", "Buckets are the categories you track time against.") {
+                        TextButton(onClick = { nav.push(BucketManagementScreen(model)) }) { Text("Add a bucket") }
+                    }
+                    return@Column
+                }
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text("Find a bucket") },
+                    leadingIcon = { Icon(Icons.Default.Search, null) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                TileGrid(matches) { bucket, fill ->
+                    BucketChoice(bucket, bucket.id == selectedId, fill) {
+                        nav.dismiss(this@BucketPickerScreen)
+                        onSelect(bucket.id)
                     }
                 }
-                if (buckets.isEmpty()) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        EmptyState("No buckets yet", "Buckets are the categories you track time against.") {
-                            TextButton(onClick = { nav.push(BucketManagementScreen(model)) }) { Text("Add a bucket") }
-                        }
-                    }
-                } else {
-                    items(matches, key = { it.id }) { bucket ->
-                        BucketTile(bucket, bucket.id == selectedId) {
-                            nav.dismiss(this@BucketPickerScreen)
-                            onSelect(bucket.id)
-                        }
-                    }
-                    if (matches.isEmpty()) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            EmptyState("No results", "No bucket matches \"$trimmed\".")
-                        }
-                    }
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        TextButton(onClick = { nav.push(BucketManagementScreen(model)) }) { Text("Manage buckets") }
-                    }
+                if (matches.isEmpty()) EmptyState("No results", "No bucket matches \"$trimmed\".")
+                TextButton(onClick = { nav.push(BucketManagementScreen(model)) }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                    Text("Manage buckets")
                 }
             }
         }
@@ -130,38 +118,25 @@ class BucketPickerScreen(
 }
 
 @Composable
-private fun BucketTile(bucket: Bucket, isSelected: Boolean, onClick: () -> Unit) {
-    val color = bucketColor(bucket.color)
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
-        color = color.copy(alpha = 0.13f),
-        border = BorderStroke(if (isSelected) 2.dp else 1.dp, color.copy(alpha = if (isSelected) 0.9f else 0.35f)),
-        modifier = Modifier
-            .heightIn(min = 76.dp)
-            .semantics(mergeDescendants = true) {
+private fun BucketChoice(bucket: Bucket, isSelected: Boolean, modifier: Modifier, choose: () -> Unit) {
+    BucketTile(
+        bucket.code,
+        bucket.name,
+        bucket.color,
+        modifier
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(role = Role.Button, onClick = choose)
+            .clearAndSetSemantics {
                 contentDescription = "${bucket.name}, ${bucket.code}"
                 selected = isSelected
+                role = Role.Button
+                onClick {
+                    choose()
+                    true
+                }
             },
-    ) {
-        Column(
-            Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(bucket.code, style = TimeHexType.code, color = color, maxLines = 1)
-                if (isSelected) Icon(Icons.Default.Check, contentDescription = null, tint = color, modifier = Modifier.size(16.dp))
-            }
-            Text(
-                bucket.name,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                textAlign = TextAlign.Center,
-            )
-        }
-    }
+        isSelected = isSelected,
+    )
 }
 
 /**

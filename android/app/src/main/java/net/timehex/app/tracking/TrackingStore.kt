@@ -99,13 +99,17 @@ class TrackingStore(
         }
 
     /**
+     * The screen's clock ticks once a minute, so just after midnight it can still
+     * read yesterday while `entries` are already the new day's.
+     */
+    fun clamped(now: Instant): Instant = maxOf(now, displayedDay ?: now)
+
+    /**
      * Everything tracked today, including what today owns of the running flow so far.
      * The entries arrive already cut to that.
      */
     fun trackedToday(now: Instant, boundary: DayBoundary, fillType: EntryFillType): Double {
-        // The screen's clock ticks once a minute, so just after midnight it can still
-        // read yesterday while `entries` are already the new day's.
-        val current = maxOf(now, displayedDay ?: now)
+        val current = clamped(now)
         return entries.sumOf { it.ownedDuration } + flow.ownedElapsed(current, boundary.startOfDay(current), fillType)
     }
 

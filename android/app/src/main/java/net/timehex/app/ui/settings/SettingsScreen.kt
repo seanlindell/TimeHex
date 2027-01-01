@@ -47,6 +47,7 @@ import kotlinx.coroutines.launch
 import net.timehex.app.BuildConfig
 import net.timehex.app.api.LegalUrls
 import net.timehex.app.model.ClockFormat
+import net.timehex.app.model.Entry
 import net.timehex.app.model.EntryFillType
 import net.timehex.app.model.SettingsChange
 import net.timehex.app.model.UserSettings
@@ -54,6 +55,7 @@ import net.timehex.app.tracking.ActionOutcome
 import net.timehex.app.ui.LocalAppScope
 import net.timehex.app.ui.SignedInModel
 import net.timehex.app.ui.auth.EmailVerificationContent
+import net.timehex.app.ui.auth.ServerPickerScreen
 import net.timehex.app.ui.auth.VerificationContext
 import net.timehex.app.ui.auth.VerificationVisibility
 import net.timehex.app.ui.components.ErrorDialog
@@ -63,7 +65,6 @@ import net.timehex.app.ui.components.FormSection
 import net.timehex.app.ui.components.LabeledValue
 import net.timehex.app.ui.components.LegalLinkRow
 import net.timehex.app.ui.components.RowDivider
-import net.timehex.app.ui.auth.ServerPickerScreen
 import net.timehex.app.ui.manage.BucketManagementScreen
 import net.timehex.app.ui.manage.GoalManagementScreen
 import net.timehex.app.ui.manage.TagManagementScreen
@@ -170,7 +171,7 @@ class SettingsScreen(private val model: SignedInModel) : Screen() {
                     }
                     RowDivider()
                     // Outside the condition: deleting must stay reachable whatever the status request did.
-                    IconRow(Icons.Default.Delete, "Delete account", tint = TimeHexTheme.colors.danger, labelColor = TimeHexTheme.colors.danger) {
+                    IconRow(Icons.Default.Delete, "Delete account", tint = TimeHexTheme.colors.error, labelColor = TimeHexTheme.colors.error) {
                         nav.push(AccountDeletionScreen(model))
                     }
                 }
@@ -190,7 +191,7 @@ class SettingsScreen(private val model: SignedInModel) : Screen() {
                                 }
                             },
                             enabled = !isSigningOut,
-                        ) { Text("Sign out", color = TimeHexTheme.colors.danger) }
+                        ) { Text("Sign out", color = TimeHexTheme.colors.error) }
                         if (isSigningOut) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                     }
                 }

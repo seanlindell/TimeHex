@@ -5,7 +5,7 @@
 
 import SwiftUI
 
-/// Every active goal, as a list to edit rather than rings to read.
+/// Every active goal, as a list to edit rather than bars to read.
 ///
 /// The Goals tab already shows how today is going; this is the other half —
 /// what the goals actually are. Deleting one here ends it from now on; the days
@@ -16,7 +16,7 @@ struct GoalManagementView: View {
     let timeZone: TimeZone
 
     var body: some View {
-        List {
+        ThemedList {
             if store.isOffline || store.loadError != nil {
                 Section { statusBanner }
                     .listRowBackground(Color.clear)
@@ -44,7 +44,7 @@ struct GoalManagementView: View {
         Section {
             if store.goals.isEmpty, store.hasLoaded || store.loadError == nil {
                 Text(store.hasLoaded ? "No goals yet. Add one to start measuring your days." : "Loading…")
-                    .foregroundStyle(Theme.Colors.secondaryLabel)
+                    .foregroundStyle(Theme.Colors.muted)
             } else {
                 ForEach(store.goals) { goal in
                     NavigationLink {
@@ -56,13 +56,15 @@ struct GoalManagementView: View {
                         Button("Delete", systemImage: "trash", role: .destructive) {
                             Task { await store.delete(id: goal.id) }
                         }
-                        .tint(Theme.Colors.danger)
+                        .tint(Theme.Colors.error)
                     }
                     .disabled(!store.canEdit)
                 }
             }
         } footer: {
-            Text("A goal is a group of buckets with a daily minimum, maximum, or both. Its weight sets how much it counts.")
+            SectionFooter {
+                Text("A goal is a group of buckets with a daily minimum, maximum, or both. Its weight sets how much it counts.")
+            }
         }
     }
 
@@ -90,23 +92,17 @@ struct GoalManagementRow: View {
 
     var body: some View {
         HStack(spacing: Theme.Metrics.rowSpacing) {
-            BucketChip(code: goal.code, colorHex: goal.color, size: .compact)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(goal.name)
-                    .foregroundStyle(Theme.Colors.label)
-                    .lineLimit(1)
-
+            CatalogRow(name: goal.name) {
+                ChipColumn(code: goal.code, colorHex: goal.color)
+            } detail: {
                 Text(goal.weight.formatted(.percent.precision(.fractionLength(0 ... 2))) + " weight")
-                    .font(.caption)
-                    .foregroundStyle(Theme.Colors.secondaryLabel)
+                    .font(Theme.Typography.caption)
+                    .foregroundStyle(Theme.Colors.muted)
             }
-
-            Spacer(minLength: 8)
 
             if goal.favorite {
                 Image(systemName: "star.fill")
-                    .font(.caption)
+                    .font(Theme.Typography.caption)
                     .foregroundStyle(Theme.Colors.primary)
                     .accessibilityLabel(Text("Favorite"))
             }
@@ -115,7 +111,7 @@ struct GoalManagementRow: View {
 }
 
 #Preview("Goal row") {
-    List {
+    ThemedList {
         GoalManagementRow(goal: Goal(
             id: 5, name: "Focus time", code: "FOCU", color: "#22c55e",
             userId: 7, favorite: true, weight: 1.5

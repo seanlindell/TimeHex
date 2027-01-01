@@ -63,14 +63,22 @@ struct BucketEditorSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                IdentityFields(namePrompt: "Bucket name", originalCode: bucket?.code, name: $name, code: $code, colorHex: $colorHex)
-
+            ThemedForm {
                 Section {
-                    LabeledContent("Preview") {
-                        BucketChip(code: trimmedCode.isEmpty ? "—" : trimmedCode, colorHex: colorHex)
-                    }
+                    BucketTile(
+                        code: trimmedCode.isEmpty ? "—" : trimmedCode,
+                        name: trimmedName.isEmpty ? "New bucket" : trimmedName,
+                        colorHex: colorHex,
+                        // The row it stands in clips to about this.
+                        radius: 26
+                    )
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text("Preview"))
                 }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+
+                IdentityFields(namePrompt: "Bucket name", originalCode: bucket?.code, name: $name, code: $code, colorHex: $colorHex)
 
                 if let onDelete {
                     Section {

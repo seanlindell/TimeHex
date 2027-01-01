@@ -11,7 +11,7 @@ import Observation
 /// Two requests, because `composite/day` returns entries in the reporting shape
 /// — snake_case, and without tags — while the list the user reads wants the
 /// full `EntryView`. So the composite supplies the goal statuses, the day
-/// percentage, and the bucket totals behind the doughnut, and `entry/summary`
+/// percentage, and the bucket totals behind the bucket bars, and `entry/summary`
 /// supplies the entries themselves.
 ///
 /// The day is identified by its `yyyy-MM-dd` key in the **account** timezone,

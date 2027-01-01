@@ -2,14 +2,10 @@ package net.timehex.app.ui.reporting
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -25,30 +21,39 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import net.timehex.app.format.DurationFormatter
+import net.timehex.app.model.GoalStatusValue
 import net.timehex.app.reporting.DayDetailStore
+import net.timehex.app.time.DayBoundary
 import net.timehex.app.ui.SignedInModel
-import net.timehex.app.ui.components.DayCompletionRing
+import net.timehex.app.ui.components.BucketBars
+import net.timehex.app.ui.components.DayBand
+import net.timehex.app.ui.components.DayBandBlock
+import net.timehex.app.ui.components.DayBandLayout
 import net.timehex.app.ui.components.EmptyState
 import net.timehex.app.ui.components.EntryRow
 import net.timehex.app.ui.components.FormSection
+import net.timehex.app.ui.components.GoalRow
+import net.timehex.app.ui.components.Panel
 import net.timehex.app.ui.components.RowDivider
+import net.timehex.app.ui.components.ScoreSummary
+import net.timehex.app.ui.components.SectionHeading
 import net.timehex.app.ui.components.StatusBanner
-import net.timehex.app.ui.components.GoalStatusCard
 import net.timehex.app.ui.components.dateFormatter
+import net.timehex.app.ui.components.rememberNow
 import net.timehex.app.ui.manage.GoalOverrideEditorScreen
 import net.timehex.app.ui.nav.Navigator
 import net.timehex.app.ui.nav.Screen
 import net.timehex.app.ui.nav.ScreenTopBar
-import net.timehex.app.ui.theme.TimeHexType
+import net.timehex.app.ui.theme.TimeHexTheme
 
 /**
  * One day in full: goal completion, goal-by-goal outcomes, where the time
@@ -63,7 +68,7 @@ class DayDetailScreen(
 ) : Screen() {
     private val store = DayDetailStore(dayKey, model.client, model.network)
 
-    @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+    @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     override fun Content(nav: Navigator) {
         val scope = rememberCoroutineScope()
@@ -101,7 +106,7 @@ class DayDetailScreen(
             ) {
                 Column(
                     Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     StatusBanner(store.isOffline, store.hasLoaded, store.loadError) { scope.launch { store.load() } }
                     if (store.isEmpty) {
@@ -109,45 +114,47 @@ class DayDetailScreen(
                         return@Column
                     }
                     val composite = store.composite
+                    val blocks = store.entries.map(DayBandBlock::of)
+                    val bandBoundary = DayBandLayout.zone(blocks, dayKey)?.let(::DayBoundary) ?: boundary
+                    val day = bandBoundary.date(dayKey)
+                    if (day != null && blocks.isNotEmpty()) {
+                        Panel { DayBand(blocks, day, bandBoundary, rememberNow(60_000)) }
+                    }
                     if (store.hasLoaded && composite.goalStatuses.isNotEmpty()) {
-                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            DayCompletionRing(composite.dayPercentage, size = 140.dp, caption = "Goal Progress")
-                        }
-                        FormSection(
-                            title = "Goals",
-                            footer = {
-                                Text(
-                                    "Tap a goal to change its minimum and maximum for this day only.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        Column {
+                            Panel(contentPadding = PaddingValues(vertical = 4.dp)) {
+                                ScoreSummary(
+                                    composite.dayPercentage,
+                                    composite.goalStatuses.count { it.status == GoalStatusValue.Complete },
+                                    composite.goalStatuses.size,
+                                    Modifier.padding(16.dp),
+                                    tracked = composite.trackedTotal,
                                 )
-                            },
-                            contained = false,
-                        ) {
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
-                                maxItemsInEachRow = 2,
-                            ) {
                                 composite.goalStatuses.forEach { goal ->
-                                    GoalStatusCard(
-                                        goal.code, goal.name, goal.color, goal.status, goal.formattedDuration, goal.fractionOfMinimum,
-                                        goal.min, goal.max, goal.asteriskReason,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .widthIn(min = 140.dp)
+                                    RowDivider(Modifier.padding(horizontal = 16.dp))
+                                    GoalRow(
+                                        goal,
+                                        Modifier
                                             .clickable(onClickLabel = "Override this day") {
                                                 nav.push(GoalOverrideEditorScreen(model, goal.goalId, dayKey, goal.overrideId))
-                                            },
+                                            }
+                                            .padding(horizontal = 16.dp),
                                     )
                                 }
                             }
+                            Text(
+                                "Tap a goal to change its minimum and maximum for this day only.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TimeHexTheme.colors.muted,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+                            )
                         }
                     }
                     val slices = composite.bucketTotals
                     if (slices.isNotEmpty()) {
-                        FormSection(title = "Where the time went") {
-                            Box(Modifier.padding(vertical = 8.dp)) { BucketDonutChart(slices, composite.trackedTotal) }
+                        Column {
+                            SectionHeading("Buckets")
+                            Panel { BucketBars(slices, composite.trackedTotal) }
                         }
                     }
                     FormSection(
@@ -155,8 +162,8 @@ class DayDetailScreen(
                         trailingTitle = {
                             Text(
                                 DurationFormatter.compact(composite.trackedTotal),
-                                style = TimeHexType.duration,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = TimeHexTheme.colors.highlighted,
                             )
                         },
                     ) {

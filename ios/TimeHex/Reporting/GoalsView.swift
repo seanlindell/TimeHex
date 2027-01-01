@@ -7,9 +7,9 @@ import SwiftUI
 
 /// The Goals tab: how today is going against every active goal.
 ///
-/// What it adds over the web is that the per-goal rings include the running
+/// What it adds over the web is that each goal's bar includes the running
 /// flow, so a goal you are actively working toward fills as you watch. Tapping
-/// a ring opens that goal's setup; long-pressing it offers today's override,
+/// a goal opens that goal's setup; long-pressing it offers today's override,
 /// which is the change people actually want to make while looking at a goal
 /// they are about to miss.
 struct GoalsView: View {
@@ -21,31 +21,21 @@ struct GoalsView: View {
     @State private var route: GoalRoute?
     @Environment(\.scenePhase) private var scenePhase
 
-    private var columns: [GridItem] {
-        [GridItem(.adaptive(minimum: 150), spacing: 12)]
-    }
-
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 20) {
-                    statusBanner
-
-                    if !store.goals.isEmpty, let percentage = store.dayPercentage {
-                        DayCompletionRing(percentage: percentage, caption: "Goal Progress")
-                            .padding(.top, 8)
-                    }
-
-                    if store.goals.isEmpty {
-                        emptyState
-                    } else {
-                        goalGrid
-                    }
+            ThemedList {
+                if store.isOffline || store.loadError != nil {
+                    Section { statusBanner }
                 }
-                .padding(.horizontal, Theme.Metrics.contentPadding)
-                .padding(.bottom, 24)
+
+                if store.goals.isEmpty {
+                    emptyState
+                        .frame(maxWidth: .infinity)
+                        .listRowBackground(Color.clear)
+                } else {
+                    goalSection
+                }
             }
-            .background(Theme.Colors.background)
             .navigationTitle("Goals")
             .toolbar { toolbarContent }
             .navigationDestination(item: $route) { route in
@@ -102,37 +92,35 @@ struct GoalsView: View {
         }
     }
 
-    private var goalGrid: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text(today)
-                    .font(Theme.Typography.sectionTitle)
-                Spacer()
-                Text("\(store.metCount) of \(store.goals.count) met")
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.Colors.secondaryLabel)
+    private var goalSection: some View {
+        Section {
+            if let percentage = store.dayPercentage {
+                ScoreSummary(percentage: percentage, metCount: store.metCount, goalCount: store.goals.count, date: today)
+                    .padding(.vertical, 8)
             }
 
-            LazyVGrid(columns: columns, spacing: 12) {
-                ForEach(store.goals) { goal in
-                    Button {
+            ForEach(store.goals) { goal in
+                Button {
+                    route = .edit(goalId: goal.goalId)
+                } label: {
+                    GoalRow(goal: goal)
+                }
+                .buttonStyle(.plain)
+                .contextMenu {
+                    Button("Edit goal", systemImage: "slider.horizontal.3") {
                         route = .edit(goalId: goal.goalId)
-                    } label: {
-                        GoalStatusCard(goal: goal)
                     }
-                    .buttonStyle(.plain)
-                    .contextMenu {
-                        Button("Edit goal", systemImage: "slider.horizontal.3") {
-                            route = .edit(goalId: goal.goalId)
-                        }
-                        Button(
-                            goal.overrideId == nil ? "Override today" : "Edit today's override",
-                            systemImage: "calendar.badge.exclamationmark"
-                        ) {
-                            route = .override(goalId: goal.goalId, overrideId: goal.overrideId)
-                        }
+                    Button(
+                        goal.overrideId == nil ? "Override today" : "Edit today's override",
+                        systemImage: "calendar.badge.exclamationmark"
+                    ) {
+                        route = .override(goalId: goal.goalId, overrideId: goal.overrideId)
                     }
                 }
+            }
+        } footer: {
+            SectionFooter {
+                Text("Touch and hold a goal to change its limits for today only.")
             }
         }
     }
@@ -166,8 +154,8 @@ struct GoalsView: View {
 
 /// Where a tap on the Goals tab leads.
 ///
-/// One destination enum rather than a `NavigationLink` per card, because the
-/// card's primary tap and its context-menu items push different screens for the
+/// One destination enum rather than a `NavigationLink` per row, because the
+/// row's primary tap and its context-menu items push different screens for the
 /// same goal.
 enum GoalRoute: Hashable, Identifiable {
     case edit(goalId: Int)

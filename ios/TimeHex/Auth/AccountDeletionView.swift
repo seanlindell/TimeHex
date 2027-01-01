@@ -21,7 +21,7 @@ struct AccountDeletionView: View {
     }
 
     var body: some View {
-        Form {
+        ThemedForm {
             Section {
                 Text(
                     """
@@ -37,7 +37,7 @@ struct AccountDeletionView: View {
                     .frame(maxWidth: .infinity)
                     .accessibilityLabel("Loading your account")
             case .password:
-                Section("Confirm your password") {
+                Section(heading: "Confirm your password") {
                     SecureField("Password", text: $input)
                         .textContentType(.password)
                         .focused($isInputFocused)
@@ -58,8 +58,9 @@ struct AccountDeletionView: View {
                 }
             case let .failed(message):
                 Section {
-                    Text(message).foregroundStyle(Theme.Colors.danger)
+                    Text(message).foregroundStyle(Theme.Colors.error)
                     Button("Try again") { Task { await store.load() } }
+                        .foregroundStyle(Theme.Colors.primary)
                 }
             }
         }
@@ -95,13 +96,15 @@ struct AccountDeletionView: View {
                 .focused($isInputFocused)
                 .submitLabel(.done)
         } header: {
-            Text("Confirm by email")
+            SectionHeading(title: "Confirm by email")
         } footer: {
-            Text(
-                store.hasSentCode
-                    ? "We sent a code to your account's email address. It works for one hour."
-                    : "Your account has no password, so we email you a code to confirm it's you."
-            )
+            SectionFooter {
+                Text(
+                    store.hasSentCode
+                        ? "We sent a code to your account's email address. It works for one hour."
+                        : "Your account has no password, so we email you a code to confirm it's you."
+                )
+            }
         }
     }
 
@@ -119,6 +122,7 @@ struct AccountDeletionView: View {
                     }
                 }
             }
+            .foregroundStyle(Theme.Colors.error)
             .disabled(store.proof(from: input) == nil || store.isDeleting)
             .confirmationDialog("Delete your account?", isPresented: $isConfirming, titleVisibility: .visible) {
                 Button("Delete account", role: .destructive) {
@@ -128,8 +132,10 @@ struct AccountDeletionView: View {
                 Text("Your account and all of its data will be permanently deleted.")
             }
         } footer: {
-            if let error = store.error {
-                Text(error).foregroundStyle(Theme.Colors.danger)
+            SectionFooter {
+                if let error = store.error {
+                    Text(error).foregroundStyle(Theme.Colors.error)
+                }
             }
         }
     }

@@ -2,6 +2,14 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- Manrope, the web's typeface (OFL), from TimeHexShared/Fonts. -->
+	<key>UIAppFonts</key>
+	<array>
+		<string>Manrope.ttf</string>
+		<!-- Google Sans (OFL), only for the Google sign-in button. From Fonts. -->
+		<string>GoogleSans-Medium.ttf</string>
+	</array>
+
     <key>CFBundleURLTypes</key>
     <array>
         <dict>

@@ -72,7 +72,7 @@ struct SplitFlowSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 Section {
                     DatePicker(
                         "Split at",
@@ -86,9 +86,11 @@ struct SplitFlowSheet: View {
                         quickOffsetRow
                     }
                 } header: {
-                    Text("Split point")
+                    SectionHeading(title: "Split point")
                 } footer: {
-                    Text(bankedSummary)
+                    SectionFooter {
+                        Text(bankedSummary)
+                    }
                 }
 
                 Section {
@@ -106,7 +108,7 @@ struct SplitFlowSheet: View {
                     TextField("Description", text: $description, axis: .vertical)
                         .lineLimit(1 ... 3)
                 } header: {
-                    Text("Keep tracking as")
+                    SectionHeading(title: "Keep tracking as")
                 }
             }
             .navigationTitle("Split timer")
@@ -132,13 +134,12 @@ struct SplitFlowSheet: View {
     }
 
     private var quickOffsetRow: some View {
-        HStack(spacing: 8) {
+        FlowLayout(spacing: 8) {
             ForEach(quickOffsets, id: \.self) { minutes in
                 Button("\(minutes)m ago") {
                     splitPoint = now.addingTimeInterval(-Double(minutes * 60))
                 }
-                .buttonStyle(.bordered)
-                .font(.footnote)
+                .buttonStyle(.themed(.quiet))
             }
         }
     }

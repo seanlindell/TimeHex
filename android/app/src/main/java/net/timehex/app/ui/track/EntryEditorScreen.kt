@@ -20,7 +20,12 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import java.time.Duration
+import kotlinx.coroutines.launch
+import net.timehex.app.api.createEntry
+import net.timehex.app.api.deleteEntry
 import net.timehex.app.format.DurationFormatter
+import net.timehex.app.model.Bucket
 import net.timehex.app.model.Entry
 import net.timehex.app.tracking.ActionOutcome
 import net.timehex.app.tracking.EntryDraft
@@ -149,8 +154,8 @@ class EntryEditorScreen(
             if (entry != null) {
                 FormSection {
                     TextButton(onClick = { confirmingDelete = true }, enabled = !isSubmitting) {
-                        Icon(Icons.Default.Delete, contentDescription = null, tint = TimeHexTheme.colors.danger)
-                        Text("Delete Entry", color = TimeHexTheme.colors.danger, modifier = Modifier.padding(start = 8.dp))
+                        Icon(Icons.Default.Delete, contentDescription = null, tint = TimeHexTheme.colors.error)
+                        Text("Delete Entry", color = TimeHexTheme.colors.error, modifier = Modifier.padding(start = 8.dp))
                     }
                 }
             }

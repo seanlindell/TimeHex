@@ -35,7 +35,7 @@ struct SplitEntrySheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 Section {
                     DatePicker(
                         "Split at",
@@ -45,7 +45,9 @@ struct SplitEntrySheet: View {
                     )
                     .environment(\.timeZone, timeZone)
                 } footer: {
-                    Text(summary)
+                    SectionFooter {
+                        Text(summary)
+                    }
                 }
             }
             .navigationTitle("Split entry")

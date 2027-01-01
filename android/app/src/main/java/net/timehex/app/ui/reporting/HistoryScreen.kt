@@ -5,12 +5,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -38,21 +37,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.launch
-import net.timehex.app.format.CompletionGradient
 import net.timehex.app.ui.SignedInModel
+import net.timehex.app.ui.components.Panel
 import net.timehex.app.ui.components.StatusBanner
+import net.timehex.app.ui.components.scoreText
 import net.timehex.app.ui.nav.Navigator
 import net.timehex.app.ui.nav.Screen
-import net.timehex.app.ui.theme.TimeHexType
-import java.time.format.DateTimeFormatter
+import net.timehex.app.ui.theme.TimeHexTheme
 
 /** A month at a time, coloured by goal completion; each day opens its detail screen. */
 class HistoryScreen(private val model: SignedInModel) : Screen() {
@@ -85,25 +89,33 @@ class HistoryScreen(private val model: SignedInModel) : Screen() {
                 },
                 modifier = Modifier.fillMaxSize().padding(padding),
             ) {
+                // Seven days of 48dp and the panel's own padding leave a 360dp phone 8dp on each side.
+                val width = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+                val side = if (width < 376.dp) 8.dp else 16.dp
                 Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp),
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = side).padding(bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     StatusBanner(store.isOffline, store.hasLoaded, store.loadError) { scope.launch { store.load() } }
-                    MonthHeader(
-                        title = store.month.format(DateTimeFormatter.ofPattern("LLLL yyyy", LocalConfiguration.current.locales[0])),
-                        onPrevious = { scope.launch { store.showMonth(-1) } },
-                        onNext = { scope.launch { store.showMonth(1) } },
-                    )
-                    AverageLine(store.averagePercentage, store.isLoading)
-                    CalendarMonthGrid(
-                        days = store.gridDays,
-                        month = store.month,
-                        boundary = store.dayBoundary,
-                        record = store::record,
-                        isLoading = store.isLoading,
-                        onSelect = { day -> nav.push(DayDetailScreen(model, store.dayBoundary.dayKey(day), steppable = true)) },
-                    )
+                    // Little padding, so that each of the seven days is as wide a target as the phone allows.
+                    Panel(contentPadding = PaddingValues(horizontal = 4.dp, vertical = 16.dp)) {
+                        MonthHeader(
+                            title = store.month.format(DateTimeFormatter.ofPattern("LLLL yyyy", LocalConfiguration.current.locales[0])),
+                            average = store.averagePercentage,
+                            isLoading = store.isLoading,
+                            failed = store.loadError != null,
+                            onPrevious = { scope.launch { store.showMonth(-1) } },
+                            onNext = { scope.launch { store.showMonth(1) } },
+                        )
+                        CalendarMonthGrid(
+                            days = store.gridDays,
+                            month = store.month,
+                            boundary = store.dayBoundary,
+                            record = store::record,
+                            isLoading = store.isLoading,
+                            onSelect = { day -> nav.push(DayDetailScreen(model, store.dayBoundary.dayKey(day), steppable = true)) },
+                        )
+                    }
                     HeatmapSection(isShowingHeatmap, { isShowingHeatmap = !isShowingHeatmap }) {
                         val heatmap = store.heatmap
                         when {
@@ -122,39 +134,36 @@ class HistoryScreen(private val model: SignedInModel) : Screen() {
     }
 
     @Composable
-    private fun MonthHeader(title: String, onPrevious: () -> Unit, onNext: () -> Unit) {
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    private fun MonthHeader(title: String, average: Double?, isLoading: Boolean, failed: Boolean, onPrevious: () -> Unit, onNext: () -> Unit) {
+        Row(Modifier.fillMaxWidth().padding(start = 12.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = TimeHexTheme.colors.highlighted,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Text(
+                    buildAnnotatedString {
+                        when {
+                            average != null -> {
+                                withStyle(SpanStyle(TimeHexTheme.colors.highlighted, fontWeight = FontWeight.Bold)) { append(scoreText(average)) }
+                                append(" average completion")
+                            }
+                            isLoading -> append("Loading…")
+                            failed -> append("Couldn't load this month")
+                            else -> append("No goal data this month")
+                        }
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TimeHexTheme.colors.muted,
+                )
+            }
             IconButton(onClick = onPrevious) {
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous month")
             }
-            Text(
-                title,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f).semantics { heading() },
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            )
             IconButton(onClick = onNext) {
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next month")
-            }
-        }
-    }
-
-    @Composable
-    private fun AverageLine(average: Double?, isLoading: Boolean) {
-        Box(Modifier.fillMaxWidth().height(24.dp), contentAlignment = Alignment.Center) {
-            if (average != null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Average completion", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(
-                        CompletionGradient.text(average),
-                        style = TimeHexType.duration,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(CompletionGradient.argb(average)),
-                    )
-                }
-            } else if (isLoading) {
-                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
             }
         }
     }
@@ -162,12 +171,12 @@ class HistoryScreen(private val model: SignedInModel) : Screen() {
     /** Collapsed by default: it's a second full-month scan the user may never ask for. */
     @Composable
     private fun HeatmapSection(expanded: Boolean, onToggle: () -> Unit, content: @Composable () -> Unit) {
-        Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Panel(contentPadding = PaddingValues(0.dp)) {
             Row(
                 Modifier
                     .fillMaxWidth()
                     .clickable(onClick = onToggle)
-                    .padding(vertical = 8.dp)
+                    .padding(16.dp)
                     .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -179,7 +188,7 @@ class HistoryScreen(private val model: SignedInModel) : Screen() {
                     modifier = Modifier.rotate(if (expanded) 0f else -90f),
                 )
             }
-            AnimatedVisibility(expanded) { content() }
+            AnimatedVisibility(expanded) { Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) { content() } }
         }
     }
 }

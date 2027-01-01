@@ -1,8 +1,8 @@
 package net.timehex.app.ui.manage
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,7 +18,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -37,11 +36,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import java.text.NumberFormat
+import java.time.Instant
+import java.time.LocalDate
+import kotlin.math.roundToLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import net.timehex.app.api.GoalOverrideInput
+import net.timehex.app.api.goal
 import net.timehex.app.format.HexColor
 import net.timehex.app.manage.GoalDraft
 import net.timehex.app.manage.GoalShape
@@ -49,7 +55,9 @@ import net.timehex.app.model.Bucket
 import net.timehex.app.model.Goal
 import net.timehex.app.ui.SignedInModel
 import net.timehex.app.ui.components.BucketChip
+import net.timehex.app.ui.components.BucketTile
 import net.timehex.app.ui.components.CatalogRow
+import net.timehex.app.ui.components.ChipColumn
 import net.timehex.app.ui.components.ChipSize
 import net.timehex.app.ui.components.DateField
 import net.timehex.app.ui.components.DeleteButton
@@ -65,13 +73,10 @@ import net.timehex.app.ui.components.LoadErrorBanner
 import net.timehex.app.ui.components.NavigationRow
 import net.timehex.app.ui.components.RowDivider
 import net.timehex.app.ui.components.SwitchRow
+import net.timehex.app.ui.components.TileGrid
 import net.timehex.app.ui.nav.Navigator
 import net.timehex.app.ui.nav.Screen
 import net.timehex.app.ui.nav.ScreenTopBar
-import java.text.NumberFormat
-import java.time.Instant
-import java.time.LocalDate
-import kotlin.math.roundToLong
 
 /** "150%": a goal's weight as iOS shows it, up to two decimals. */
 internal fun weightText(weight: Double): String =
@@ -84,6 +89,7 @@ class GoalManagementScreen(private val model: SignedInModel) : Screen() {
         LaunchedEffect(Unit) { store.load() }
         ManagementScaffold("Goals", nav, this, store, "New goal", { nav.push(GoalEditorScreen(model, null)) }) {
             FormSection(
+                contained = false,
                 footer = { FooterText("A goal is a group of buckets with a daily minimum, maximum, or both. Its weight sets how much it counts.") },
             ) {
                 if (store.goals.isEmpty() && (store.hasLoaded || store.loadError == null)) {
@@ -93,33 +99,19 @@ class GoalManagementScreen(private val model: SignedInModel) : Screen() {
                         modifier = Modifier.padding(vertical = 12.dp),
                     )
                 } else {
-                    store.goals.forEachIndexed { index, goal ->
-                        if (index > 0) RowDivider()
+                    TileGrid(store.goals) { goal, fill ->
                         // Keyed by id, so an open menu stays with its goal when a reload reorders the list.
                         key(goal.id) {
-                            GoalRow(goal, store.canEdit, onClick = { nav.push(GoalEditorScreen(model, goal.id)) }) {
-                                model.launch { store.delete(goal.id) }
-                            }
+                            CatalogTile(
+                                goal.code, goal.name, goal.color, store.canEdit, fill,
+                                detail = "${weightText(goal.weight)} weight",
+                                isFavorite = goal.favorite,
+                                onClick = { nav.push(GoalEditorScreen(model, goal.id)) },
+                            ) { RowMenu(goal.name, store.canEdit) { model.launch { store.delete(goal.id) } } }
                         }
                     }
                 }
             }
-        }
-    }
-
-    @Composable
-    private fun GoalRow(goal: Goal, enabled: Boolean, onClick: () -> Unit, onDelete: () -> Unit) {
-        CatalogRow(
-            chip = { BucketChip(goal.code, goal.color, size = ChipSize.Compact) },
-            name = goal.name,
-            detail = "${weightText(goal.weight)} weight",
-            onClick = onClick,
-            enabled = enabled,
-        ) {
-            if (goal.favorite) {
-                Icon(Icons.Default.Star, contentDescription = "Favorite", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-            }
-            RowMenu(goal.name, enabled, onDelete)
         }
     }
 }
@@ -192,6 +184,14 @@ class GoalEditorScreen(private val model: SignedInModel, private val goalId: Int
     @Composable
     private fun Form(draft: GoalDraft, nav: Navigator) {
         val store = model.goals
+        BucketTile(
+            draft.code.trim().ifEmpty { "CODE" },
+            draft.name.trim().ifEmpty { "Goal name" },
+            draft.colorHex,
+            Modifier.padding(top = 16.dp, bottom = 8.dp).heightIn(min = 104.dp).clearAndSetSemantics { contentDescription = "Preview" },
+            detail = "${weightText(draft.weight)} weight",
+            isFavorite = draft.favorite,
+        )
         IdentityFields(
             "Goal name", draft.originalCode,
             draft.name, { value -> update { it.copy(name = value) } },
@@ -335,7 +335,7 @@ class GoalBucketPickerScreen(private val model: SignedInModel, private val edito
                 if (index > 0) RowDivider()
                 val selected = bucket.id in editor.selectedBuckets
                 CatalogRow(
-                    chip = { BucketChip(bucket.code, bucket.color, size = ChipSize.Compact) },
+                    chip = { ChipColumn(bucket.code, bucket.color) },
                     name = bucket.name,
                     onClick = null,
                     modifier = Modifier.toggleable(value = selected, role = Role.Checkbox) { editor.toggleBucket(bucket.id) },

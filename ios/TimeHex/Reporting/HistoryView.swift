@@ -5,7 +5,7 @@
 
 import SwiftUI
 
-/// The History tab: a month at a time, coloured by goal completion, with each
+/// The History tab: a month at a time, a hexagon a day filled by goal completion, with each
 /// day opening its detail screen.
 ///
 /// The equivalent of the web's month report, minus the bucket-totals section —
@@ -33,24 +33,30 @@ struct HistoryView: View {
             ScrollView {
                 VStack(spacing: 16) {
                     statusBanner
-                    monthHeader
-                    averageLine
 
-                    CalendarMonthGrid(
-                        days: store.gridDays,
-                        month: store.month,
-                        boundary: store.dayBoundary,
-                        record: { store.record(for: $0) },
-                        isLoading: store.isLoading,
-                        onSelect: { selectedDay = store.dayBoundary.dayKey(for: $0) }
-                    )
+                    VStack(spacing: 18) {
+                        monthHeader
+
+                        CalendarMonthGrid(
+                            days: store.gridDays,
+                            month: store.month,
+                            boundary: store.dayBoundary,
+                            record: { store.record(for: $0) },
+                            isLoading: store.isLoading,
+                            onSelect: { selectedDay = store.dayBoundary.dayKey(for: $0) }
+                        )
+                        // Reaches into the panel's padding, for 44 points a day on every iPhone.
+                        .padding(.horizontal, -8)
+                    }
+                    .panel(padding: 14)
 
                     heatmapSection
+                        .panel()
                 }
                 .padding(.horizontal, Theme.Metrics.contentPadding)
                 .padding(.bottom, 24)
             }
-            .background(Theme.Colors.background)
+            .background(Theme.Colors.shell)
             .navigationTitle("History")
             .refreshable { await store.reload() }
             .task(id: trackingRevision) {
@@ -89,50 +95,52 @@ struct HistoryView: View {
     }
 
     private var monthHeader: some View {
-        HStack {
-            Button {
-                Task { await store.showMonth(offsetBy: -1) }
-            } label: {
-                Image(systemName: "chevron.backward")
-                    .font(.title3.weight(.semibold))
+        HStack(spacing: 4) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(monthTitle)
+                    .font(Theme.Typography.sectionTitle)
+                    .foregroundStyle(Theme.Colors.highlighted)
+                averageLine
             }
-            .accessibilityLabel("Previous month")
 
-            Spacer()
+            Spacer(minLength: 8)
 
-            Text(monthTitle)
-                .font(.title2.weight(.semibold))
-                .monospacedDigit()
-
-            Spacer()
-
-            Button {
-                Task { await store.showMonth(offsetBy: 1) }
-            } label: {
-                Image(systemName: "chevron.forward")
-                    .font(.title3.weight(.semibold))
-            }
-            .accessibilityLabel("Next month")
+            monthButton("Previous month", systemImage: "chevron.backward", offset: -1)
+            monthButton("Next month", systemImage: "chevron.forward", offset: 1)
         }
-        .padding(.top, 8)
+        .padding(.leading, 4)
     }
 
-    @ViewBuilder
-    private var averageLine: some View {
-        if let average = store.averagePercentage {
-            HStack(spacing: 6) {
-                Text("Average completion")
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.Colors.secondaryLabel)
-                Text(CompletionGradient.text(average))
-                    .font(.subheadline.weight(.bold))
-                    .monospacedDigit()
-                    .foregroundStyle(CompletionGradient.color(for: average))
-            }
-        } else if store.isLoading {
-            ProgressView()
-                .frame(height: 20)
+    private func monthButton(_ title: LocalizedStringKey, systemImage: String, offset: Int) -> some View {
+        Button {
+            Task { await store.showMonth(offsetBy: offset) }
+        } label: {
+            Image(systemName: systemImage)
+                .font(.body.weight(.semibold))
+                .frame(width: 44, height: 44)
+                .contentShape(.rect)
         }
+        .accessibilityLabel(title)
+    }
+
+    /// One line whether or not the month has loaded, so the grid stays put.
+    private var averageLine: some View {
+        Group {
+            if let average = store.averagePercentage {
+                Text("\(Text(ScoreText.short(average)).foregroundStyle(Theme.Colors.highlighted).bold()) average completion")
+            } else {
+                Text(emptyAverage)
+            }
+        }
+        .font(Theme.Typography.subheadline.monospacedDigit())
+        .foregroundStyle(Theme.Colors.muted)
+    }
+
+    private var emptyAverage: LocalizedStringKey {
+        if store.isLoading {
+            return "Loading…"
+        }
+        return store.loadError == nil ? "No goal data this month" : "Couldn't load this month"
     }
 
     private var heatmapSection: some View {
@@ -143,10 +151,12 @@ struct HistoryView: View {
                 HStack {
                     Text("Hourly activity")
                         .font(Theme.Typography.sectionTitle)
+                        .foregroundStyle(Theme.Colors.highlighted)
                     Spacer()
                     Image(systemName: "chevron.down")
+                        .font(.footnote.weight(.bold))
                         .rotationEffect(.degrees(isShowingHeatmap ? 0 : -90))
-                        .foregroundStyle(Theme.Colors.secondaryLabel)
+                        .foregroundStyle(Theme.Colors.muted)
                 }
                 // Without this the `Spacer` between the label and the chevron
                 // isn't hit-testable, and only the words themselves respond.
@@ -166,7 +176,6 @@ struct HistoryView: View {
                 }
             }
         }
-        .padding(.top, 8)
         // Only fetched once expanded — it's a second full-month scan the user
         // may never ask for.
         .task(id: heatmapTaskId) {

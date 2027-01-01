@@ -12,7 +12,7 @@ struct GoalCompletionWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "net.timehex.widget.goalCompletion", provider: TrackingTimelineProvider()) { entry in
             GoalCompletionWidgetView(entry: entry)
-                .containerBackground(Theme.Colors.background, for: .widget)
+                .containerBackground(Theme.Colors.shell, for: .widget)
         }
         .configurationDisplayName("Goal Completion")
         .description("Today's overall goal completion, and where each goal stands.")
@@ -48,13 +48,13 @@ struct GoalCompletionWidgetView: View {
 
     private var small: some View {
         VStack(spacing: 8) {
-            smallCompletionRing
+            smallCompletionScore
             if entry.isFromCache {
                 StaleBadge(capturedAt: entry.snapshot.cacheDate(for: .goals), alignment: .center)
             } else {
                 Text(entry.snapshot.goals.isEmpty ? "No goals today" : "\(metGoals) of \(entry.snapshot.goals.count) goals met")
-                    .font(.caption2)
-                    .foregroundStyle(Theme.Colors.secondaryLabel)
+                    .font(Theme.Typography.manrope(11, relativeTo: .caption2))
+                    .foregroundStyle(Theme.Colors.muted)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
@@ -83,7 +83,7 @@ struct GoalCompletionWidgetView: View {
                 } else {
                     LazyVGrid(
                         columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: plan.columns),
-                        spacing: 5
+                        spacing: 4
                     ) {
                         ForEach(goals.prefix(plan.visibleCount)) { goal in
                             MediumGoalCell(goal: goal, isAccented: isAccented)
@@ -93,7 +93,7 @@ struct GoalCompletionWidgetView: View {
                     Spacer(minLength: 0)
 
                     if plan.usesBottomOverflowFooter, plan.overflowCount > 0 {
-                        overflowText(plan.overflowCount, font: .caption2.weight(.medium))
+                        overflowText(plan.overflowCount, font: Theme.Typography.manrope(11, relativeTo: .caption2))
                             .frame(maxWidth: .infinity, alignment: .trailing)
                             .padding(.top, 4)
                     }
@@ -107,7 +107,7 @@ struct GoalCompletionWidgetView: View {
         let goals = entry.snapshot.goals
         return HStack(spacing: 8) {
             HStack(spacing: 8) {
-                CompletionProgressRing(
+                CompletionHexagon(
                     percentage: entry.snapshot.displayPercentage,
                     lineWidth: 3.5,
                     isAccented: isAccented
@@ -115,16 +115,16 @@ struct GoalCompletionWidgetView: View {
                 .frame(width: 24, height: 24)
 
                 Text(percentageText)
-                    .font(.system(.headline, design: .rounded).weight(.bold))
+                    .font(Theme.Typography.manrope(17, .heavy, relativeTo: .headline))
                     .monospacedDigit()
-                    .foregroundStyle(Theme.Colors.label)
+                    .foregroundStyle(Theme.Colors.highlighted)
                     .lineLimit(1)
                     .layoutPriority(2)
 
                 if !dynamicTypeSize.isAccessibilitySize {
                     Text(goals.isEmpty ? "No goals today" : "\(metGoals) of \(goals.count) met")
-                        .font(.caption)
-                        .foregroundStyle(Theme.Colors.secondaryLabel)
+                        .font(Theme.Typography.caption)
+                        .foregroundStyle(Theme.Colors.muted)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                         .layoutPriority(1)
@@ -141,12 +141,12 @@ struct GoalCompletionWidgetView: View {
                 // alongside a row: keep both indicators compact in the header.
                 VStack(alignment: .trailing, spacing: 1) {
                     StaleBadge(capturedAt: entry.snapshot.cacheDate(for: .goals), alignment: .trailing)
-                    overflowText(overflowCount, font: .caption2.weight(.medium))
+                    overflowText(overflowCount, font: Theme.Typography.manrope(11, relativeTo: .caption2))
                 }
             } else if entry.isFromCache {
                 StaleBadge(capturedAt: entry.snapshot.cacheDate(for: .goals), alignment: .trailing)
             } else if overflowCount > 0 {
-                overflowText(overflowCount, font: .caption2.weight(.medium))
+                overflowText(overflowCount, font: Theme.Typography.manrope(11, relativeTo: .caption2))
                     .layoutPriority(1)
             }
         }
@@ -162,7 +162,7 @@ struct GoalCompletionWidgetView: View {
                 availableSize: proxy.size,
                 dynamicTypeSize: dynamicTypeSize
             )
-            let rowSpacing: CGFloat = dynamicTypeSize.isAccessibilitySize ? 10 : 8
+            let rowSpacing: CGFloat = dynamicTypeSize.isAccessibilitySize ? 10 : 5
 
             VStack(alignment: .leading, spacing: 0) {
                 largeHeader
@@ -184,7 +184,7 @@ struct GoalCompletionWidgetView: View {
                     Spacer(minLength: 0)
 
                     if plan.overflowCount > 0 {
-                        overflowText(plan.overflowCount, font: .caption.weight(.medium))
+                        overflowText(plan.overflowCount, font: Theme.Typography.caption)
                             .frame(maxWidth: .infinity, alignment: .trailing)
                             .padding(.top, 4)
                     }
@@ -198,7 +198,7 @@ struct GoalCompletionWidgetView: View {
         let goals = entry.snapshot.goals
         return HStack(spacing: 10) {
             HStack(spacing: 10) {
-                CompletionProgressRing(
+                CompletionHexagon(
                     percentage: entry.snapshot.displayPercentage,
                     lineWidth: 4.5,
                     isAccented: isAccented
@@ -207,14 +207,14 @@ struct GoalCompletionWidgetView: View {
 
                 VStack(alignment: .leading, spacing: 1) {
                     Text(percentageText)
-                        .font(.system(.title3, design: .rounded).weight(.bold))
+                        .font(Theme.Typography.manrope(20, .heavy, relativeTo: .title3))
                         .monospacedDigit()
-                        .foregroundStyle(Theme.Colors.label)
+                        .foregroundStyle(Theme.Colors.highlighted)
                         .lineLimit(1)
 
                     Text(goals.isEmpty ? "No goals today" : "\(metGoals) of \(goals.count) goals met")
-                        .font(.caption)
-                        .foregroundStyle(Theme.Colors.secondaryLabel)
+                        .font(Theme.Typography.caption)
+                        .foregroundStyle(Theme.Colors.muted)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                 }
@@ -238,37 +238,37 @@ struct GoalCompletionWidgetView: View {
     }
 
     private var percentageText: String {
-        entry.snapshot.displayPercentage.map { "\(Int($0.rounded()))%" } ?? "—"
+        entry.snapshot.displayPercentage.map(ScoreText.short) ?? "—"
     }
 
     private var headerAccessibilityLabel: String {
         let goals = entry.snapshot.goals
-        let pct = entry.snapshot.displayPercentage.map { "\(Int($0.rounded())) percent" } ?? "unavailable"
+        let pct = entry.snapshot.displayPercentage.map(ScoreText.spoken) ?? "unavailable"
         let count = goals.isEmpty ? "no goals today" : "\(metGoals) of \(goals.count) goals met"
         return "Goal completion, \(pct), \(count)"
     }
 
-    /// Large headline ring for the small widget.
-    private var smallCompletionRing: some View {
+    /// Large headline score for the small widget.
+    private var smallCompletionScore: some View {
         let percentage = entry.snapshot.displayPercentage
 
         return ZStack {
-            CompletionProgressRing(
+            CompletionHexagon(
                 percentage: percentage,
                 lineWidth: 9,
                 isAccented: isAccented
             )
 
             Text(percentageText)
-                .font(.system(.title3, design: .rounded).weight(.bold))
-                .monospacedDigit()
+                .font(Theme.Typography.manrope(24, .heavy, relativeTo: .title2))
+                .foregroundStyle(Theme.Colors.highlighted)
                 .minimumScaleFactor(0.5)
                 .lineLimit(1)
-                .padding(12)
+                .padding(16)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text("Goal completion"))
-        .accessibilityValue(Text(percentage.map { "\(Int($0.rounded())) percent" } ?? "Unavailable"))
+        .accessibilityValue(Text(percentage.map(ScoreText.spoken) ?? "Unavailable"))
     }
 
     private func emptyState(showIcon: Bool) -> some View {
@@ -276,11 +276,11 @@ struct GoalCompletionWidgetView: View {
             if showIcon {
                 Image(systemName: "target")
                     .font(.title2)
-                    .foregroundStyle(Theme.Colors.tertiaryLabel)
+                    .foregroundStyle(Theme.Colors.muted)
             }
             Text("No goals are active today.")
-                .font(.caption)
-                .foregroundStyle(Theme.Colors.secondaryLabel)
+                .font(Theme.Typography.caption)
+                .foregroundStyle(Theme.Colors.muted)
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -289,7 +289,7 @@ struct GoalCompletionWidgetView: View {
     private func overflowText(_ count: Int, font: Font) -> some View {
         Text("+\(count) more")
             .font(font)
-            .foregroundStyle(Theme.Colors.tertiaryLabel)
+            .foregroundStyle(Theme.Colors.muted)
             .lineLimit(1)
             .minimumScaleFactor(0.75)
             .accessibilityLabel(Text("\(count) more \(count == 1 ? "goal" : "goals")"))

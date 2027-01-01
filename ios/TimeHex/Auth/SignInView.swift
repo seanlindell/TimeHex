@@ -30,56 +30,10 @@ struct SignInView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 24) {
-                header
+                BrandLockup()
+                    .padding(.top, 36)
 
-                VStack(spacing: 12) {
-                    emailField
-                    passwordField
-                }
-
-                if let notice = session.verificationNotice {
-                    Label(notice, systemImage: "checkmark.circle.fill")
-                        .font(.footnote)
-                        .foregroundStyle(Theme.Colors.primary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityAddTraits(.isStaticText)
-                }
-
-                // A verification link opened while signed out reports here: an
-                // expired link, or one from a different server.
-                if let error = session.verificationError {
-                    Text(error)
-                        .font(.footnote)
-                        .foregroundStyle(Theme.Colors.danger)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityAddTraits(.isStaticText)
-                }
-
-                if let error = session.signInError {
-                    Text(error)
-                        .font(.footnote)
-                        .foregroundStyle(Theme.Colors.danger)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityAddTraits(.isStaticText)
-                }
-
-                signInButton
-                divider
-                if googleServer == session.environment {
-                    Button {
-                        focusedField = nil
-                        Task {
-                            await session.browserSignIn { url in
-                                try await browser.authenticate(using: url, callbackURLScheme: BrowserSignIn.scheme)
-                            }
-                        }
-                    } label: {
-                        Text("Continue with Google").bold().frame(maxWidth: .infinity, minHeight: 36)
-                    }
-                    .buttonStyle(.bordered)
-                    .disabled(session.isSigningIn)
-                }
-                appleButton
+                signInCard
                 signupFooter
                 serverFooter
                 LegalLinksFooter()
@@ -88,7 +42,7 @@ struct SignInView: View {
             .frame(maxWidth: 420)
             .frame(maxWidth: .infinity)
         }
-        .background(Theme.Colors.background)
+        .background(Theme.Colors.shell)
         .scrollDismissesKeyboard(.interactively)
         .sheet(isPresented: $isShowingSignup) {
             SignupView(session: session)
@@ -110,61 +64,121 @@ struct SignInView: View {
         }
     }
 
-    private var header: some View {
-        VStack(spacing: 8) {
-            Text("TimeHex")
-                .font(.largeTitle.bold())
-                .foregroundStyle(Theme.Colors.primary)
-            Text("Sign in to track your time.")
-                .font(.subheadline)
-                .foregroundStyle(Theme.Colors.secondaryLabel)
+    private var signInCard: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Sign in")
+                .font(Theme.Typography.sectionTitle)
+                .foregroundStyle(Theme.Colors.highlighted)
+                .accessibilityAddTraits(.isHeader)
+
+            VStack(alignment: .leading, spacing: 14) {
+                emailField
+                passwordField
+            }
+
+            statusMessages
+            signInButton
+            divider
+            if googleServer == session.environment {
+                googleButton
+            }
+            appleButton
         }
-        .padding(.top, 48)
+        .panel(padding: 20)
+    }
+
+    @ViewBuilder
+    private var statusMessages: some View {
+        if let notice = session.verificationNotice {
+            Label(notice, systemImage: "checkmark.circle.fill")
+                .font(Theme.Typography.footnote)
+                .foregroundStyle(Theme.Colors.primary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityAddTraits(.isStaticText)
+        }
+
+        // A verification link opened while signed out reports here: an
+        // expired link, or one from a different server.
+        if let error = session.verificationError {
+            Text(error)
+                .font(Theme.Typography.footnote)
+                .foregroundStyle(Theme.Colors.error)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityAddTraits(.isStaticText)
+        }
+
+        if let error = session.signInError {
+            Text(error)
+                .font(Theme.Typography.footnote)
+                .foregroundStyle(Theme.Colors.error)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityAddTraits(.isStaticText)
+        }
     }
 
     private var emailField: some View {
-        TextField("Email", text: $email)
-            .textContentType(.username)
-            .keyboardType(.emailAddress)
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
-            .focused($focusedField, equals: .email)
-            .submitLabel(.next)
-            .onSubmit { focusedField = .password }
-            .textFieldStyle(.roundedBorder)
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Email")
+                .font(Theme.Typography.footnoteStrong)
+                .foregroundStyle(Theme.Colors.text)
+            TextField("Email", text: $email, prompt: Text(verbatim: "you@example.com"))
+                .textContentType(.username)
+                .keyboardType(.emailAddress)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .focused($focusedField, equals: .email)
+                .submitLabel(.next)
+                .onSubmit { focusedField = .password }
+                .textFieldStyle(.themed)
+        }
     }
 
     private var passwordField: some View {
-        SecureField("Password", text: $password)
-            .textContentType(.password)
-            .focused($focusedField, equals: .password)
-            .submitLabel(.go)
-            .onSubmit { submit() }
-            .textFieldStyle(.roundedBorder)
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Password")
+                .font(Theme.Typography.footnoteStrong)
+                .foregroundStyle(Theme.Colors.text)
+            SecureField("Password", text: $password, prompt: Text(verbatim: ""))
+                .textContentType(.password)
+                .focused($focusedField, equals: .password)
+                .submitLabel(.go)
+                .onSubmit { submit() }
+                .textFieldStyle(.themed)
+        }
     }
 
     private var signInButton: some View {
         Button(action: submit) {
             Group {
                 if session.isSigningIn {
-                    ProgressView().tint(.white)
+                    ProgressView().tint(Theme.Colors.onPrimary)
                 } else {
-                    Text("Sign in").bold()
+                    Text("Sign in")
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: 28)
+            .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.borderedProminent)
-        .tint(Theme.Colors.primarySurface)
-        .controlSize(.large)
+        .buttonStyle(.themed(isLarge: true))
+        .disabled(session.isSigningIn)
+    }
+
+    private var googleButton: some View {
+        GoogleSignInButton {
+            focusedField = nil
+            Task {
+                await session.browserSignIn { url in
+                    try await browser.authenticate(using: url, callbackURLScheme: BrowserSignIn.scheme)
+                }
+            }
+        }
         .disabled(session.isSigningIn)
     }
 
     private var divider: some View {
         HStack {
-            Rectangle().fill(Theme.Colors.separator).frame(height: 1)
-            Text("or").font(.footnote).foregroundStyle(Theme.Colors.tertiaryLabel)
-            Rectangle().fill(Theme.Colors.separator).frame(height: 1)
+            Rectangle().fill(Theme.Colors.border).frame(height: 1)
+            Text("or").font(Theme.Typography.footnote).foregroundStyle(Theme.Colors.muted)
+            Rectangle().fill(Theme.Colors.border).frame(height: 1)
         }
     }
 
@@ -188,15 +202,18 @@ struct SignInView: View {
         // the old style in place — an invisible button. Keying on the scheme
         // forces SwiftUI to rebuild it.
         .id(colorScheme)
-        .frame(height: 48)
+        .frame(height: 50)
+        .clipShape(.rect(cornerRadius: Theme.Metrics.controlRadius))
         .disabled(session.isSigningIn)
     }
+}
 
-    private var signupFooter: some View {
+private extension SignInView {
+    var signupFooter: some View {
         VStack(spacing: 6) {
             Text("Don't have an account?")
-                .font(.footnote)
-                .foregroundStyle(Theme.Colors.secondaryLabel)
+                .font(Theme.Typography.footnote)
+                .foregroundStyle(Theme.Colors.muted)
 
             switch session.signupAvailability {
             case .checking:
@@ -208,32 +225,30 @@ struct SignInView: View {
                     session.resetSignup()
                     isShowingSignup = true
                 }
-                .font(.footnote.weight(.semibold))
+                .font(Theme.Typography.footnoteStrong)
                 .tint(Theme.Colors.primary)
             case .disabled:
                 Text("New account signup is currently closed.")
-                    .font(.caption)
-                    .foregroundStyle(Theme.Colors.tertiaryLabel)
+                    .font(Theme.Typography.caption)
+                    .foregroundStyle(Theme.Colors.muted)
             }
         }
         .multilineTextAlignment(.center)
-        .padding(.top, 8)
     }
 
     /// Which server these credentials will be sent to. Always visible, because
     /// on a self-hosted instance "wrong password" and "right password, wrong
     /// server" look identical from here.
-    private var serverFooter: some View {
+    var serverFooter: some View {
         Button {
             session.resetSignup()
             isShowingServerPicker = true
         } label: {
             Label("Server: \(session.environment.displayName)", systemImage: "server.rack")
-                .font(.caption)
-                .foregroundStyle(Theme.Colors.tertiaryLabel)
+                .font(Theme.Typography.caption)
+                .foregroundStyle(Theme.Colors.muted)
         }
         .buttonStyle(.plain)
-        .padding(.top, 4)
         .accessibilityHint("Change which TimeHex server the app connects to")
         // Attached here rather than beside the signup sheet: SwiftUI honours
         // only the last `.sheet` applied to a given view, so two on the same
@@ -243,12 +258,12 @@ struct SignInView: View {
         }
     }
 
-    private func submit() {
+    func submit() {
         focusedField = nil
         Task { await session.signIn(email: email, password: password) }
     }
 
-    private func handleAppleCompletion(_ result: Result<ASAuthorization, any Error>) {
+    func handleAppleCompletion(_ result: Result<ASAuthorization, any Error>) {
         let authorization: ASAuthorization
         switch result {
         case let .success(value):

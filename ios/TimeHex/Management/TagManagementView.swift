@@ -12,9 +12,11 @@ struct TagManagementView: View {
     let store: TagManagementStore
 
     @State private var editing: TagEditorTarget?
+    /// As wide as the widest four-letter code, so the names line up.
+    @ScaledMetric(relativeTo: .caption) private var chipWidth: CGFloat = 50
 
     var body: some View {
-        List {
+        ThemedList {
             if store.isOffline || store.loadError != nil {
                 Section { statusBanner }
                     .listRowBackground(Color.clear)
@@ -55,30 +57,28 @@ struct TagManagementView: View {
         Section {
             if store.tags.isEmpty, store.hasLoaded || store.loadError == nil {
                 Text(store.hasLoaded ? "No tags yet." : "Loading…")
-                    .foregroundStyle(Theme.Colors.secondaryLabel)
+                    .foregroundStyle(Theme.Colors.muted)
             } else {
                 ForEach(store.tags) { tag in
                     Button {
                         editing = .existing(tag)
                     } label: {
-                        HStack(spacing: Theme.Metrics.rowSpacing) {
+                        CatalogRow(name: tag.name) {
                             TagChip(code: tag.code, colorHex: tag.color)
-                            Text(tag.name)
-                                .foregroundStyle(Theme.Colors.label)
-                                .lineLimit(1)
-                            Spacer(minLength: 8)
-                        }
-                        .contentShape(Rectangle())
+                                .frame(minWidth: chipWidth, alignment: .leading)
+                        } detail: {}
                     }
                     .buttonStyle(.plain)
                     .disabled(!store.canEdit)
                 }
             }
         } footer: {
-            Text("""
-            Tags add a second dimension to an entry — what you were doing, on top of which bucket it counts toward. \
-            Deleting one removes it from every entry it was on.
-            """)
+            SectionFooter {
+                Text("""
+                Tags add a second dimension to an entry — what you were doing, on top of which bucket it counts toward. \
+                Deleting one removes it from every entry it was on.
+                """)
+            }
         }
     }
 
@@ -181,14 +181,18 @@ struct TagEditorSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                IdentityFields(namePrompt: "Tag name", originalCode: tag?.code, name: $name, code: $code, colorHex: $colorHex)
-
+            ThemedForm {
                 Section {
-                    LabeledContent("Preview") {
-                        TagChip(code: trimmedCode.isEmpty ? "—" : trimmedCode, colorHex: colorHex)
-                    }
+                    TagChip(code: trimmedCode.isEmpty ? "—" : trimmedCode, colorHex: colorHex)
+                        .scaleEffect(1.6)
+                        .frame(maxWidth: .infinity, minHeight: 56)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(Text("Preview"))
                 }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+
+                IdentityFields(namePrompt: "Tag name", originalCode: tag?.code, name: $name, code: $code, colorHex: $colorHex)
 
                 if let onDelete {
                     Section {

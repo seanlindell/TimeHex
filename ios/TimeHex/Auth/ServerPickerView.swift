@@ -31,31 +31,36 @@ struct ServerPickerView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 Section {
                     LabeledContent("Connected to", value: session.environment.displayName)
                     Text(session.environment.summary)
-                        .font(.footnote)
-                        .foregroundStyle(Theme.Colors.secondaryLabel)
+                        .font(Theme.Typography.footnote)
+                        .foregroundStyle(Theme.Colors.muted)
                 } header: {
-                    Text("Current server")
+                    SectionHeading(title: "Current server")
                 }
 
                 Section {
-                    TextField("timehex.example.com", text: $address)
-                        .textContentType(.URL)
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .focused($isAddressFocused)
-                        .submitLabel(.go)
-                        .onSubmit { attemptSwitch() }
-                        .disabled(isBusy)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Server address")
+                            .font(Theme.Typography.footnoteStrong)
+                            .foregroundStyle(Theme.Colors.text)
+                        TextField("timehex.example.com", text: $address)
+                            .textContentType(.URL)
+                            .keyboardType(.URL)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .focused($isAddressFocused)
+                            .submitLabel(.go)
+                            .onSubmit { attemptSwitch() }
+                            .disabled(isBusy)
+                    }
 
                     if case let .failed(message) = status {
                         Text(message)
-                            .font(.footnote)
-                            .foregroundStyle(Theme.Colors.danger)
+                            .font(Theme.Typography.footnote)
+                            .foregroundStyle(Theme.Colors.error)
                             .accessibilityAddTraits(.isStaticText)
                     }
 
@@ -70,15 +75,17 @@ struct ServerPickerView: View {
                     }
                     .disabled(isBusy || address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 } header: {
-                    Text("Self-hosted server")
+                    SectionHeading(title: "Self-hosted server")
                 } footer: {
-                    Text(
-                        """
-                        Enter the address of a TimeHex instance you run. \
-                        HTTPS is required unless the server is on your local network. \
-                        Switching servers signs you out of this one.
-                        """
-                    )
+                    SectionFooter {
+                        Text(
+                            """
+                            Enter the address of a TimeHex instance you run. \
+                            HTTPS is required unless the server is on your local network. \
+                            Switching servers signs you out of this one.
+                            """
+                        )
+                    }
                 }
 
                 if session.environment.isCustom {
@@ -88,6 +95,7 @@ struct ServerPickerView: View {
                             // build was compiled against.
                             requestSwitch(to: .builtIn)
                         }
+                        .foregroundStyle(Theme.Colors.primary)
                         .disabled(isBusy)
                     }
                 }

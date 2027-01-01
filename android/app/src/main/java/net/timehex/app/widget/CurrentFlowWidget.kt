@@ -86,7 +86,7 @@ class CurrentFlowWidget : GlanceAppWidget() {
                     "■ Stop",
                     style = TextStyle(color = WidgetColors.danger, fontSize = 12.sp, fontWeight = FontWeight.Bold),
                     modifier = GlanceModifier
-                        .background(WidgetColors.tint("#dc2626", 0.18f))
+                        .background(WidgetColors.dangerTint)
                         .cornerRadius(14.dp)
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                         .clickable(actionRunCallback<StopFlowAction>()),

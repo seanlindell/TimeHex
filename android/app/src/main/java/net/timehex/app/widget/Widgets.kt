@@ -3,20 +3,23 @@ package net.timehex.app.widget
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import androidx.core.graphics.createBitmap
 import android.graphics.Paint
-import android.graphics.RectF
+import android.graphics.Path
+import android.graphics.PathMeasure
 import android.os.Build
 import android.os.SystemClock
 import android.text.format.DateUtils
 import android.widget.RemoteViews
 import androidx.compose.runtime.Composable
-import androidx.core.content.edit
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.edit
+import androidx.core.graphics.createBitmap
 import androidx.glance.GlanceModifier
-import androidx.glance.GlanceTheme
 import androidx.glance.LocalContext
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
@@ -61,7 +64,12 @@ import net.timehex.app.model.GoalStatusValue
 import net.timehex.app.notify.handOff
 import net.timehex.app.notify.toast
 import net.timehex.app.sync.TrackingSnapshot
-import kotlin.math.roundToInt
+import net.timehex.app.ui.components.hexagonPath
+import net.timehex.app.ui.components.scoreText
+import net.timehex.app.ui.theme.Palette
+import net.timehex.app.ui.theme.ThemeColor
+import net.timehex.app.ui.theme.UserColor
+import net.timehex.app.ui.theme.parsedColor
 
 /** What every widget draws: the cached snapshot and whether it can be trusted as current. */
 data class WidgetState(
@@ -197,21 +205,34 @@ class GoalCompletionWidgetReceiver : TimeHexWidgetReceiver() {
 
 // Shared pieces
 
+/** The app's palette. The home screen decides light or dark, so each colour carries both. */
 internal object WidgetColors {
-    val label @Composable get() = GlanceTheme.colors.onSurface
-    val secondary @Composable get() = GlanceTheme.colors.onSurfaceVariant
-    val danger = ColorProvider(day = Color(0xFFDC2626), night = Color(0xFFF87171))
-    val over = ColorProvider(day = Color(0xFFEA580C), night = Color(0xFFFB923C))
-    val primary = ColorProvider(day = Color(0xFF16A34A), night = Color(0xFF4ADE80))
-    val unassigned = ColorProvider(day = Color(0xFF94A3B8), night = Color(0xFF64748B))
-    val track = ColorProvider(day = Color(0x22000000), night = Color(0x33FFFFFF))
+    private val palette = Palette.Emerald
 
-    fun bucket(hex: String?): ColorProvider = HexColor.parse(hex)?.let { ColorProvider(Color(it)) } ?: unassigned
+    val background = provider(palette.panel)
+    val label = provider(palette.highlighted)
+    val secondary = provider(palette.muted)
+    val danger = provider(palette.error)
+    val over = provider(palette.warning)
+    val primary = provider(palette.primary)
+    val unassigned = provider(palette.unassigned)
+    val track = provider(palette.inset)
+    val dangerTint = ColorProvider(day = palette.error.of(false).copy(alpha = 0.1f), night = palette.error.of(true).copy(alpha = 0.18f))
 
-    fun tint(hex: String?, alpha: Float): ColorProvider {
-        val argb = HexColor.parse(hex) ?: 0xFF94A3B8.toInt()
-        return ColorProvider(Color(argb).copy(alpha = alpha))
-    }
+    private fun provider(color: ThemeColor) = ColorProvider(day = color.of(false), night = color.of(true))
+
+    fun bucket(hex: String?): ColorProvider = parsedColor(hex)?.let { ColorProvider(it) } ?: unassigned
+
+    /** A bucket's colour as text ([UserColor.ink]). */
+    fun ink(hex: String?): ColorProvider = ColorProvider(
+        day = UserColor.ink(parsedColor(hex) ?: palette.unassigned.of(false), dark = false),
+        night = UserColor.ink(parsedColor(hex) ?: palette.unassigned.of(true), dark = true),
+    )
+
+    fun tint(hex: String?): ColorProvider = ColorProvider(
+        day = (parsedColor(hex) ?: palette.unassigned.of(false)).copy(alpha = 0.14f),
+        night = (parsedColor(hex) ?: palette.unassigned.of(true)).copy(alpha = 0.22f),
+    )
 }
 
 @Composable
@@ -220,7 +241,7 @@ internal fun WidgetContainer(content: @Composable () -> Unit) {
         modifier = GlanceModifier
             .fillMaxSize()
             .appWidgetBackground()
-            .background(GlanceTheme.colors.widgetBackground)
+            .background(WidgetColors.background)
             .cornerRadius(20.dp)
             .padding(12.dp)
             .clickable(actionStartActivity<MainActivity>()),
@@ -271,7 +292,7 @@ internal fun FlowTimer(startedAtMillis: Long, textSizeSp: Float = 26f, ticking: 
 internal fun QuickStartTile(bucket: TrackingSnapshot.QuickStartBucket, modifier: GlanceModifier = GlanceModifier) {
     Row(
         modifier = modifier
-            .background(WidgetColors.tint(bucket.colorHex, 0.18f))
+            .background(WidgetColors.tint(bucket.colorHex))
             .cornerRadius(8.dp)
             .padding(horizontal = 8.dp, vertical = 6.dp)
             .clickable(
@@ -279,7 +300,7 @@ internal fun QuickStartTile(bucket: TrackingSnapshot.QuickStartBucket, modifier:
             ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("▶", style = TextStyle(color = WidgetColors.bucket(bucket.colorHex), fontSize = 10.sp))
+        Text("▶", style = TextStyle(color = WidgetColors.ink(bucket.colorHex), fontSize = 10.sp))
         Spacer(GlanceModifier.width(6.dp))
         Text(
             bucket.name,
@@ -299,7 +320,7 @@ internal fun GoalRow(goal: TrackingSnapshot.Goal) {
     Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
             goal.code,
-            style = TextStyle(color = WidgetColors.bucket(goal.colorHex), fontSize = 11.sp, fontWeight = FontWeight.Bold),
+            style = TextStyle(color = WidgetColors.ink(goal.colorHex), fontSize = 11.sp, fontWeight = FontWeight.Bold),
             maxLines = 1,
             modifier = GlanceModifier.width(40.dp),
         )
@@ -314,25 +335,29 @@ internal fun GoalRow(goal: TrackingSnapshot.Goal) {
     }
 }
 
-/** The completion ring as a bitmap: Glance can't draw arcs. Coloured with the web calendar's gradient. */
-internal fun ringBitmap(percentage: Double?, night: Boolean, sizePx: Int = 240): Bitmap {
-    val bitmap = createBitmap(sizePx, sizePx)
+/** The score's hexagon as a bitmap: Glance can't draw paths. The same shape and colours as in the app. */
+internal fun scoreBitmap(percentage: Double?, night: Boolean, widthPx: Int = 240): Bitmap {
+    val heightPx = (widthPx * 1.06f).toInt()
+    val bitmap = createBitmap(widthPx, heightPx)
     val canvas = Canvas(bitmap)
-    val stroke = sizePx * 0.1f
-    val rect = RectF(stroke / 2, stroke / 2, sizePx - stroke / 2, sizePx - stroke / 2)
+    val hexagon = hexagonPath(Size(widthPx.toFloat(), heightPx.toFloat())).asAndroidPath()
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = stroke
+        strokeWidth = widthPx * 0.09f
         strokeCap = Paint.Cap.ROUND
-        color = if (night) 0x33FFFFFF else 0x22000000
+        strokeJoin = Paint.Join.ROUND
+        color = Palette.Emerald.inset.of(night).toArgb()
     }
-    canvas.drawArc(rect, 0f, 360f, false, paint)
+    canvas.drawPath(hexagon, paint)
     val fraction = ((percentage ?: 0.0) / 100).coerceIn(0.0, 1.0)
     if (fraction > 0) {
+        val measure = PathMeasure(hexagon, false)
+        val filled = Path()
+        measure.getSegment(0f, (measure.length * fraction).toFloat(), filled, true)
         paint.color = CompletionGradient.argb(percentage ?: 0.0)
-        canvas.drawArc(rect, -90f, (360 * fraction).toFloat(), false, paint)
+        canvas.drawPath(filled, paint)
     }
     return bitmap
 }
 
-internal fun percentText(percentage: Double?) = percentage?.let { "${it.roundToInt()}%" } ?: "—"
+internal fun percentText(percentage: Double?) = percentage?.let { scoreText(it) } ?: "—"

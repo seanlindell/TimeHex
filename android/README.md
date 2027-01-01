@@ -206,6 +206,29 @@ the screens instead of rebuilding their own.
 `shared/utils/timezoneAliases.json`. CI and `pnpm test` both fail when the two
 differ, so edit the shared file and copy it over.
 
+## Look and theme
+
+The app looks like the web app and behaves like an Android app: the web's
+colours, typeface, hexagon and day band, inside Material 3's navigation bar, app
+bars, menus and dialogs.
+
+- **One `Palette` holds every colour the app paints with**, light and dark, under
+  the web's names (`main.css`). `TimeHexAppTheme(palette)` hands it to the screens
+  as `TimeHexTheme.colors` and fills Material's colour scheme from it, so a
+  second theme is a second `Palette`. Dynamic colour (Material You) is off: the
+  account's theme decides, not the wallpaper.
+- **A colour somebody picked** (bucket, tag, goal) is data, not theme. Fills use
+  it as it is; text uses `ink`, a border uses `edge` and a background uses the
+  tint (`UserColor.kt`), which keep it readable on any palette.
+- **The score gradient** is the web's `getGradientColor` in both modes.
+- **Type** is Manrope through `MaterialTheme.typography`. From 1.5× text on, a
+  row stacks instead of truncating. Check a new screen at 200% and at 320dp.
+- **The Google sign-in button** is Google's design, not the theme's: its logo,
+  Google Sans and its own light and dark colours (`GoogleSignInButton.kt`). Follow
+  [its guidelines](https://developers.google.com/identity/branding-guidelines)
+  when you change it. The font file holds only the basic Latin letters.
+- `ThemeTest` checks the palette's contrast.
+
 ## Google sign-in
 
 **Continue with Google** appears when the selected server reports both `Google`

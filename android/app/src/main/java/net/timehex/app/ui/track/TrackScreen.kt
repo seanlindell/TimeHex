@@ -2,14 +2,13 @@ package net.timehex.app.ui.track
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
@@ -18,45 +17,51 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import java.time.Instant
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import net.timehex.app.api.deleteEntry
+import net.timehex.app.api.startFlow
+import net.timehex.app.api.stopFlow
 import net.timehex.app.format.DurationFormatter
 import net.timehex.app.model.Entry
 import net.timehex.app.time.DayBoundary
 import net.timehex.app.tracking.EntryDraft
 import net.timehex.app.ui.SignedInModel
 import net.timehex.app.ui.components.ConfirmDialog
+import net.timehex.app.ui.components.DayBand
+import net.timehex.app.ui.components.DayBandBlock
 import net.timehex.app.ui.components.EntryRow
 import net.timehex.app.ui.components.ErrorDialog
+import net.timehex.app.ui.components.Panel
+import net.timehex.app.ui.components.RowDivider
+import net.timehex.app.ui.components.SectionHeading
 import net.timehex.app.ui.components.StatusBanner
 import net.timehex.app.ui.components.rememberNow
 import net.timehex.app.ui.nav.Navigator
 import net.timehex.app.ui.nav.Screen
 import net.timehex.app.ui.reporting.DayDetailScreen
-import net.timehex.app.ui.theme.TimeHexType
-import java.time.Instant
+import net.timehex.app.ui.theme.TimeHexTheme
 
 /** The running flow and today's entries. */
 class TrackScreen(private val model: SignedInModel) : Screen() {
@@ -182,19 +187,8 @@ class TrackScreen(private val model: SignedInModel) : Screen() {
                             },
                         )
                     }
-                    item { TodayHeader(store.trackedToday(rememberNow(60_000), boundary, model.settings.entryFillType)) }
-                    if (store.entries.isEmpty() && (store.hasLoaded || store.loadError == null)) {
-                        item {
-                            Text(
-                                if (store.hasLoaded) "Nothing tracked yet today." else "Loading today…",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(vertical = 12.dp),
-                            )
-                        }
-                    }
-                    items(store.entries, key = { it.id }) { entry ->
-                        EntryListRow(entry, boundary, canEdit, nav)
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    item {
+                        TodaySection(boundary, canEdit, nav)
                     }
                 }
             }
@@ -217,11 +211,38 @@ class TrackScreen(private val model: SignedInModel) : Screen() {
         }
     }
 
+    /** The day as a band, then the entries it is made of. */
     @Composable
-    private fun TodayHeader(total: Double) {
-        Row(Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Today", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f).semantics { heading() })
-            Text(DurationFormatter.compact(total), style = TimeHexType.duration, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    private fun TodaySection(boundary: DayBoundary, canEdit: Boolean, nav: Navigator) {
+        val store = model.tracking
+        val now = store.clamped(rememberNow(60_000))
+        val running = DayBandBlock.of(store.flow, boundary.startOfDay(now), now, model.settings.entryFillType)
+        Column(Modifier.padding(top = 16.dp)) {
+            SectionHeading("Today") {
+                Text(
+                    DurationFormatter.compact(store.trackedToday(now, boundary, model.settings.entryFillType)),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = TimeHexTheme.colors.highlighted,
+                )
+            }
+            // After a failed first load the banner says why; an empty day here would say something else.
+            if (store.entries.isEmpty() && !store.hasLoaded && store.loadError != null) return@Column
+            Panel {
+                if (store.entries.isNotEmpty() || (store.hasLoaded && running != null)) {
+                    DayBand(store.entries.map(DayBandBlock::of) + listOfNotNull(running), now, boundary, now)
+                    store.entries.forEachIndexed { index, entry ->
+                        if (index > 0) RowDivider()
+                        // Keyed by id, so an open menu stays with its entry when a reload changes the list.
+                        key(entry.id) { EntryListRow(entry, boundary, canEdit, nav) }
+                    }
+                } else {
+                    Text(
+                        if (store.hasLoaded) "Nothing tracked yet today." else "Loading today…",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TimeHexTheme.colors.muted,
+                    )
+                }
+            }
         }
     }
 

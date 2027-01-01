@@ -32,73 +32,14 @@ struct SignupView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 20) {
-                    VStack(spacing: 8) {
-                        Text("Create your account")
-                            .font(.title2.bold())
-                        Text("Start tracking without leaving the app.")
-                            .font(.subheadline)
-                            .foregroundStyle(Theme.Colors.secondaryLabel)
-                    }
+                    BrandLockup()
+                        .padding(.top, 8)
 
-                    VStack(spacing: 12) {
-                        TextField("Name", text: $username)
-                            .textContentType(.name)
-                            .focused($focusedField, equals: .username)
-                            .submitLabel(.next)
-                            .onSubmit { focusedField = .email }
-
-                        TextField("Email", text: $email)
-                            .textContentType(.emailAddress)
-                            .keyboardType(.emailAddress)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .focused($focusedField, equals: .email)
-                            .submitLabel(.next)
-                            .onSubmit { focusedField = .password }
-
-                        SecureField("Password", text: $password)
-                            .textContentType(.newPassword)
-                            .focused($focusedField, equals: .password)
-                            .submitLabel(.next)
-                            .onSubmit { focusedField = .passwordConfirmation }
-
-                        SecureField("Confirm password", text: $passwordConfirmation)
-                            .textContentType(.newPassword)
-                            .focused($focusedField, equals: .passwordConfirmation)
-                            .submitLabel(.go)
-                            .onSubmit { submit() }
-                    }
-                    .textFieldStyle(.roundedBorder)
-
-                    if let error = session.signupError ?? session.signInError {
-                        Text(error)
-                            .font(.footnote)
-                            .foregroundStyle(Theme.Colors.danger)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .accessibilityAddTraits(.isStaticText)
-                    }
-
-                    Button(action: submit) {
-                        Group {
-                            if session.isSigningUp {
-                                ProgressView().tint(.white)
-                            } else {
-                                Text("Create account").bold()
-                            }
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 28)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(Theme.Colors.primarySurface)
-                    .controlSize(.large)
-                    .disabled(isBusy || session.signupAvailability == .disabled)
-
-                    divider
-                    appleButton
+                    signupCard
 
                     Text("If this server sends email, you'll receive a link that returns here to verify your address.")
-                        .font(.caption)
-                        .foregroundStyle(Theme.Colors.tertiaryLabel)
+                        .font(Theme.Typography.caption)
+                        .foregroundStyle(Theme.Colors.muted)
                         .multilineTextAlignment(.center)
 
                     LegalLinksFooter()
@@ -107,7 +48,7 @@ struct SignupView: View {
                 .frame(maxWidth: 420)
                 .frame(maxWidth: .infinity)
             }
-            .background(Theme.Colors.background)
+            .background(Theme.Colors.shell)
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Sign up")
             .navigationBarTitleDisplayMode(.inline)
@@ -120,15 +61,100 @@ struct SignupView: View {
         }
     }
 
+    private var signupCard: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Create your account")
+                .font(Theme.Typography.sectionTitle)
+                .foregroundStyle(Theme.Colors.highlighted)
+                .accessibilityAddTraits(.isHeader)
+
+            fields
+
+            if let error = session.signupError ?? session.signInError {
+                Text(error)
+                    .font(Theme.Typography.footnote)
+                    .foregroundStyle(Theme.Colors.error)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityAddTraits(.isStaticText)
+            }
+
+            Button(action: submit) {
+                Group {
+                    if session.isSigningUp {
+                        ProgressView().tint(Theme.Colors.onPrimary)
+                    } else {
+                        Text("Create account")
+                    }
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.themed(isLarge: true))
+            .disabled(isBusy || session.signupAvailability == .disabled)
+
+            divider
+            appleButton
+        }
+        .panel(padding: 20)
+    }
+
+    private var fields: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            labeledField("Name") {
+                TextField("Name", text: $username, prompt: Text(verbatim: ""))
+                    .textContentType(.name)
+                    .focused($focusedField, equals: .username)
+                    .submitLabel(.next)
+                    .onSubmit { focusedField = .email }
+            }
+
+            labeledField("Email") {
+                TextField("Email", text: $email, prompt: Text(verbatim: "you@example.com"))
+                    .textContentType(.emailAddress)
+                    .keyboardType(.emailAddress)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .focused($focusedField, equals: .email)
+                    .submitLabel(.next)
+                    .onSubmit { focusedField = .password }
+            }
+
+            labeledField("Password") {
+                SecureField("Password", text: $password, prompt: Text(verbatim: ""))
+                    .textContentType(.newPassword)
+                    .focused($focusedField, equals: .password)
+                    .submitLabel(.next)
+                    .onSubmit { focusedField = .passwordConfirmation }
+            }
+
+            labeledField("Confirm password") {
+                SecureField("Confirm password", text: $passwordConfirmation, prompt: Text(verbatim: ""))
+                    .textContentType(.newPassword)
+                    .focused($focusedField, equals: .passwordConfirmation)
+                    .submitLabel(.go)
+                    .onSubmit { submit() }
+            }
+        }
+        .textFieldStyle(.themed)
+    }
+
+    private func labeledField(_ label: LocalizedStringKey, @ViewBuilder field: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(label)
+                .font(Theme.Typography.footnoteStrong)
+                .foregroundStyle(Theme.Colors.text)
+            field()
+        }
+    }
+
     private var isBusy: Bool {
         session.isSigningUp || session.isSigningIn
     }
 
     private var divider: some View {
         HStack {
-            Rectangle().fill(Theme.Colors.separator).frame(height: 1)
-            Text("or").font(.footnote).foregroundStyle(Theme.Colors.tertiaryLabel)
-            Rectangle().fill(Theme.Colors.separator).frame(height: 1)
+            Rectangle().fill(Theme.Colors.border).frame(height: 1)
+            Text("or").font(Theme.Typography.footnote).foregroundStyle(Theme.Colors.muted)
+            Rectangle().fill(Theme.Colors.border).frame(height: 1)
         }
     }
 
@@ -143,7 +169,8 @@ struct SignupView: View {
         }
         .signInWithAppleButtonStyle(colorScheme == .dark ? .white : .black)
         .id(colorScheme)
-        .frame(height: 48)
+        .frame(height: 50)
+        .clipShape(.rect(cornerRadius: Theme.Metrics.controlRadius))
         .disabled(isBusy || session.signupAvailability == .disabled)
     }
 

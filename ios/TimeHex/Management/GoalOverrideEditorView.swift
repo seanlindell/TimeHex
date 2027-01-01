@@ -88,7 +88,7 @@ struct GoalOverrideEditorView: View {
     }
 
     var body: some View {
-        Form {
+        ThemedForm {
             switch loadState {
             case .ready:
                 detailSection
@@ -167,7 +167,9 @@ struct GoalOverrideEditorView: View {
             DatePicker("Date", selection: $date, displayedComponents: .date)
                 .environment(\.timeZone, timeZone)
         } footer: {
-            Text("An override replaces this goal's normal minimum and maximum for the day you pick, and nothing else.")
+            SectionFooter {
+                Text("An override replaces this goal's normal minimum and maximum for the day you pick, and nothing else.")
+            }
         }
     }
 
@@ -176,13 +178,15 @@ struct GoalOverrideEditorView: View {
             DurationField(title: "Minimum", seconds: $minimum)
             DurationField(title: "Maximum", seconds: $maximum)
         } header: {
-            Text("Limits for the day")
+            SectionHeading(title: "Limits for the day")
         } footer: {
-            if isImpossible {
-                Text("The minimum is above the maximum.")
-                    .foregroundStyle(Theme.Colors.danger)
-            } else if minimum == nil, maximum == nil {
-                Text("With neither limit set, the goal counts as met for this day whatever you track.")
+            SectionFooter {
+                if isImpossible {
+                    Text("The minimum is above the maximum.")
+                        .foregroundStyle(Theme.Colors.error)
+                } else if minimum == nil, maximum == nil {
+                    Text("With neither limit set, the goal counts as met for this day whatever you track.")
+                }
             }
         }
     }
@@ -192,10 +196,12 @@ struct GoalOverrideEditorView: View {
             TextField("Why this day is different", text: $reason, axis: .vertical)
                 .lineLimit(1 ... 3)
         } header: {
-            Text("Reason")
+            SectionHeading(title: "Reason")
         } footer: {
-            Text("Required — it's what the day report shows next to the goal.")
-                .foregroundStyle(trimmedReason.isEmpty ? Theme.Colors.danger : Theme.Colors.secondaryLabel)
+            SectionFooter {
+                Text("Required — it's what the day report shows next to the goal.")
+                    .foregroundStyle(trimmedReason.isEmpty ? Theme.Colors.error : Theme.Colors.muted)
+            }
         }
     }
 

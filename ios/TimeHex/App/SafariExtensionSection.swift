@@ -28,7 +28,7 @@ struct SafariExtensionSection: View {
                 } label: {
                     LabeledContent("Safari extension", value: statusText)
                 }
-                .tint(Theme.Colors.label)
+                .tint(Theme.Colors.highlighted)
                 // Coming back from Settings is the moment the answer changes.
                 .task(id: scenePhase) {
                     guard scenePhase == .active else { return }
@@ -41,13 +41,15 @@ struct SafariExtensionSection: View {
                 LabeledContent("Safari extension", value: "In Settings")
             }
         } header: {
-            Text("Browser")
+            SectionHeading(title: "Browser")
         } footer: {
-            Text(
-                "Shows your timer and goals in Safari, and runs triggers that start timers or redirect tabs as you browse. "
-                    + "Turn it on in Settings › Apps › Safari › Extensions › TimeHex, allow it on every website, "
-                    + "then sign it in from its settings page in Safari."
-            )
+            SectionFooter {
+                Text(
+                    "Shows your timer and goals in Safari, and runs triggers that start timers or redirect tabs as you browse. "
+                        + "Turn it on in Settings › Apps › Safari › Extensions › TimeHex, allow it on every website, "
+                        + "then sign it in from its settings page in Safari."
+                )
+            }
         }
     }
 

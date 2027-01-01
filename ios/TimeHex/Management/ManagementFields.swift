@@ -8,7 +8,7 @@ import SwiftUI
 /// The name/code/color trio every bucket, tag, and goal form starts with.
 ///
 /// Codes are 3–4 characters and upper-cased as you type, matching the web's
-/// validation — they are what the pickers, chips, and rings render, so a
+/// validation — they are what the pickers, chips, and charts render, so a
 /// lower-case or ten-letter one would break the layout everywhere it appears.
 struct IdentityFields: View {
     let namePrompt: String
@@ -17,33 +17,79 @@ struct IdentityFields: View {
     @Binding var code: String
     @Binding var colorHex: String
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     static func nameTooLong(_ name: String) -> Bool {
         name.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars.count > 255
     }
 
     var body: some View {
         Section {
-            TextField(namePrompt, text: $name)
-                .textInputAutocapitalization(.words)
+            field("Name") {
+                TextField(namePrompt, text: $name)
+                    .textInputAutocapitalization(.words)
+            }
 
-            TextField("Code", text: $code)
-                .textInputAutocapitalization(.characters)
-                .autocorrectionDisabled()
-                .onChange(of: code) { _, new in
-                    let upper = new.uppercased()
-                    if upper != new {
-                        code = upper
+            field("Code") {
+                TextField("Code", text: $code, prompt: Text("ABC"))
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled()
+                    .onChange(of: code) { _, new in
+                        let upper = new.uppercased()
+                        if upper != new {
+                            code = upper
+                        }
                     }
-                }
+            }
 
             ColorField(colorHex: $colorHex)
         } footer: {
-            if Self.nameTooLong(name) {
-                Text("Use at most 255 characters.").foregroundStyle(Theme.Colors.danger)
+            SectionFooter {
+                if Self.nameTooLong(name) {
+                    Text("Use at most 255 characters.").foregroundStyle(Theme.Colors.error)
+                }
+                Text(CodeRules.requirement)
+                    .foregroundStyle(CodeRules.isValid(code, original: originalCode) ? Theme.Colors.muted : Theme.Colors.error)
             }
-            Text(CodeRules.requirement)
-                .foregroundStyle(CodeRules.isValid(code, original: originalCode) ? Theme.Colors.secondaryLabel : Theme.Colors.danger)
         }
+    }
+
+    /// The label stays beside the value, so a filled field still says what it is.
+    private func field(_ title: LocalizedStringKey, @ViewBuilder input: () -> some View) -> some View {
+        LabeledContent {
+            input().multilineTextAlignment(typeSize.isAccessibilitySize ? .leading : .trailing)
+        } label: {
+            Text(title).accessibilityHidden(true)
+        }
+    }
+}
+
+/// A bucket, tag or goal in its list: the chip beside the name, or above it at
+/// the largest text sizes, where a name beside it would have no room.
+struct CatalogRow<Chip: View, Detail: View>: View {
+    let name: String
+    @ViewBuilder var chip: Chip
+    @ViewBuilder var detail: Detail
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let isLarge = typeSize.isAccessibilitySize
+        let layout = isLarge
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(spacing: Theme.Metrics.rowSpacing))
+
+        layout {
+            chip
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name)
+                    .foregroundStyle(Theme.Colors.highlighted)
+                    .lineLimit(isLarge ? nil : 2)
+                detail
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(.rect)
     }
 }
 
@@ -53,7 +99,7 @@ struct IdentityFields: View {
 /// characters have to be ASCII: `isLetter` alone accepts `ÅBC`, which would
 /// enable Save here and come back `Success: false` from every write endpoint.
 nonisolated enum CodeRules {
-    static let requirement = "A code is 3 or 4 capital letters or digits — it's what appears on chips and rings."
+    static let requirement = "A code is 3 or 4 capital letters or digits. It stands for the name in lists and charts."
 
     static func isValid(_ code: String, original: String? = nil) -> Bool {
         if code == original {
@@ -85,14 +131,13 @@ struct ColorField: View {
     }
 
     var body: some View {
-        HStack {
+        HStack(spacing: 14) {
             ColorPicker("Color", selection: color, supportsOpacity: false)
 
             Button("Random") {
                 colorHex = Color.randomBucketHex()
             }
-            .buttonStyle(.bordered)
-            .font(.footnote)
+            .buttonStyle(.themed(.quiet))
         }
         .onAppear {
             if Color(hex: colorHex) == nil {
@@ -137,7 +182,7 @@ struct DurationField: View {
                         Text(DurationFormatter.string(seconds: Double(seconds), alwaysShowHours: true))
                             .font(Theme.Typography.duration)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.themed(.quiet))
                 }
             }
 
@@ -146,6 +191,7 @@ struct DurationField: View {
                     seconds = min(max(value, 0), DurationWheel.limits.upperBound)
                 }
                 .buttonStyle(.borderless)
+                .foregroundStyle(Theme.Colors.primary)
             }
 
             if isExpanded, seconds != nil {
@@ -239,7 +285,7 @@ struct DeleteButton: View {
             // green accent, and `.tint` on the button doesn't reach it either —
             // so the label colours itself, or delete doesn't read as delete.
             Label(title, systemImage: "trash")
-                .foregroundStyle(Theme.Colors.danger)
+                .foregroundStyle(Theme.Colors.error)
         }
         .confirmationDialog(confirmationTitle, isPresented: $isConfirming, titleVisibility: .visible) {
             Button("Delete", role: .destructive, action: action)

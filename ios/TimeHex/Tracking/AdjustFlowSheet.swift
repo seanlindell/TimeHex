@@ -61,8 +61,8 @@ struct AdjustFlowSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("Bucket") {
+            ThemedForm {
+                Section(heading: "Bucket") {
                     NavigationLink {
                         BucketPickerDestination(
                             buckets: buckets,
@@ -75,7 +75,7 @@ struct AdjustFlowSheet: View {
                     }
                 }
 
-                Section("Description") {
+                Section(heading: "Description") {
                     TextField("What are you working on?", text: $description, axis: .vertical)
                         .lineLimit(1 ... 3)
                 }
@@ -94,7 +94,9 @@ struct AdjustFlowSheet: View {
                         LabeledContent("Tags") { TagSummary(tags: selectedTags) }
                     }
                 } footer: {
-                    Text("The timer keeps running from where it started — nothing is saved to today's entries.")
+                    SectionFooter {
+                        Text("The timer keeps running from where it started — nothing is saved to today's entries.")
+                    }
                 }
             }
             .navigationTitle("Adjust timer")
@@ -138,11 +140,11 @@ struct BucketFieldLabel: View {
                 HStack(spacing: 8) {
                     BucketChip(code: bucket.code, colorHex: bucket.color, size: .compact)
                     Text(bucket.name)
-                        .foregroundStyle(Theme.Colors.secondaryLabel)
+                        .foregroundStyle(Theme.Colors.muted)
                 }
             } else {
                 Text("Choose")
-                    .foregroundStyle(Theme.Colors.secondaryLabel)
+                    .foregroundStyle(Theme.Colors.muted)
             }
         }
     }

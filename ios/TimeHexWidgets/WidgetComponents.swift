@@ -19,7 +19,7 @@ import WidgetKit
 /// for eight days looking like it just started.
 struct FlowTimerText: View {
     let start: Date
-    var font: Font = .system(.title2, design: .rounded).weight(.semibold)
+    var font: Font = Theme.Typography.manrope(24, .heavy, relativeTo: .title2)
 
     var body: some View {
         Text(timerInterval: start ... start.addingTimeInterval(60 * 60 * 24 * 7), countsDown: false)
@@ -38,6 +38,7 @@ struct BucketDot: View {
     var body: some View {
         Circle()
             .fill(Color.bucket(colorHex))
+            .overlay(Circle().strokeBorder(Theme.Colors.muted.opacity(0.4), lineWidth: 0.5))
             .frame(width: size, height: size)
     }
 }
@@ -55,15 +56,17 @@ struct QuickStartButton: View {
             HStack(spacing: 6) {
                 BucketDot(colorHex: bucket.colorHex, size: 8)
                 Text(bucket.name)
-                    .font(.caption.weight(.medium))
+                    .font(Theme.Typography.caption)
                     .lineLimit(1)
+                    .foregroundStyle(Color.ink(bucket.colorHex))
                     .minimumScaleFactor(0.8)
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 7)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.bucket(bucket.colorHex).opacity(0.16), in: .rect(cornerRadius: 8))
+            .background(Color.tint(bucket.colorHex), in: .rect(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.edge(bucket.colorHex), lineWidth: 1.5))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text("Start \(bucket.name)"))
@@ -77,10 +80,10 @@ struct WidgetSignedOutView: View {
         VStack(spacing: 6) {
             Image(systemName: "person.crop.circle.badge.questionmark")
                 .font(.title2)
-                .foregroundStyle(Theme.Colors.secondaryLabel)
+                .foregroundStyle(Theme.Colors.muted)
             Text("Open TimeHex to sign in")
-                .font(.caption)
-                .foregroundStyle(Theme.Colors.secondaryLabel)
+                .font(Theme.Typography.caption)
+                .foregroundStyle(Theme.Colors.muted)
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -104,7 +107,7 @@ struct StaleBadge: View {
             }
         }
         .font(.system(size: 10))
-        .foregroundStyle(Theme.Colors.tertiaryLabel)
+        .foregroundStyle(Theme.Colors.muted)
         .multilineTextAlignment(alignment)
         .lineLimit(1)
     }

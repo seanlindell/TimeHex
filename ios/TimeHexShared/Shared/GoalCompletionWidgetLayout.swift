@@ -9,8 +9,8 @@ import SwiftUI
 #endif
 
 /// Computes how many goals fit in the Medium and Large widgets for a given
-/// usable size and Dynamic Type setting, using UIKit's real per-style line
-/// heights so rows and `"+N more"` never clip.
+/// usable size and Dynamic Type setting, using the real line heights of the
+/// widgets' typeface so rows and `"+N more"` never clip.
 nonisolated enum GoalCompletionWidgetLayout {
     nonisolated struct Plan: Equatable, Sendable {
         let columns: Int
@@ -59,12 +59,19 @@ nonisolated enum GoalCompletionWidgetLayout {
         #if canImport(UIKit)
             let category = uiCategories[size] ?? .large
             let traits = UITraitCollection(preferredContentSizeCategory: category)
+            // The sizes the widget's views use for each style, rounded up to half
+            // points: a line takes whole pixels, not whole points.
+            func height(_ size: CGFloat, _ style: UIFont.TextStyle) -> CGFloat {
+                let system = UIFont.preferredFont(forTextStyle: style, compatibleWith: traits)
+                guard let manrope = UIFont(name: ManropeWeight.medium.rawValue, size: size) else { return ceil(system.lineHeight) }
+                return ceil(UIFontMetrics(forTextStyle: style).scaledFont(for: manrope, compatibleWith: traits).lineHeight * 2) / 2
+            }
             return TypographyMetrics(
-                title3: ceil(UIFont.preferredFont(forTextStyle: .title3, compatibleWith: traits).lineHeight),
-                headline: ceil(UIFont.preferredFont(forTextStyle: .headline, compatibleWith: traits).lineHeight),
-                footnote: ceil(UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: traits).lineHeight),
-                caption1: ceil(UIFont.preferredFont(forTextStyle: .caption1, compatibleWith: traits).lineHeight),
-                caption2: ceil(UIFont.preferredFont(forTextStyle: .caption2, compatibleWith: traits).lineHeight)
+                title3: height(20, .title3),
+                headline: height(17, .headline),
+                footnote: height(13, .footnote),
+                caption1: height(12, .caption1),
+                caption2: height(11, .caption2)
             )
         #else
             return TypographyMetrics(title3: 25, headline: 22, footnote: 18, caption1: 16, caption2: 13)
@@ -93,8 +100,8 @@ nonisolated enum GoalCompletionWidgetLayout {
         let type = metrics(for: effectiveSize)
         let headerHeight = max(24, type.headline)
         let headerGap: CGFloat = 6
-        let rowHeight = type.caption2 + 2 + 4
-        let rowSpacing: CGFloat = 5
+        let rowHeight = type.caption2 + 1 + 4
+        let rowSpacing: CGFloat = 4
         let footerHeight = type.caption2 + 4
 
         let bodyHeight = max(0, availableSize.height - headerHeight - headerGap)
@@ -171,9 +178,9 @@ nonisolated enum GoalCompletionWidgetLayout {
         let rowHeight: CGFloat = if effectiveSize.isAccessibilitySize {
             type.footnote + 3 + type.caption1 + 3 + type.caption1 + 3 + 5
         } else {
-            type.footnote + 3 + type.caption1
+            type.footnote + 1 + type.caption1
         }
-        let rowSpacing: CGFloat = effectiveSize.isAccessibilitySize ? 10 : 8
+        let rowSpacing: CGFloat = effectiveSize.isAccessibilitySize ? 10 : 5
         let footerHeight = type.caption1 + 4
 
         let bodyHeight = max(0, availableSize.height - headerHeight - headerGap)
@@ -210,9 +217,9 @@ nonisolated enum GoalCompletionWidgetLayout {
         let headerHeight = max(24, type.headline)
         guard plan.visibleCount > 0 else { return headerHeight }
         let rows = Int(ceil(Double(plan.visibleCount) / Double(max(1, plan.columns))))
-        let rowHeight = type.caption2 + 2 + 4
+        let rowHeight = type.caption2 + 1 + 4
         let footerHeight = (plan.usesBottomOverflowFooter && plan.overflowCount > 0) ? (type.caption2 + 4) : 0
-        return headerHeight + 6 + CGFloat(rows) * rowHeight + CGFloat(max(0, rows - 1)) * 5 + footerHeight
+        return headerHeight + 6 + CGFloat(rows) * rowHeight + CGFloat(max(0, rows - 1)) * 4 + footerHeight
     }
 
     /// Estimated total height required by the planned Large content, used by
@@ -228,9 +235,9 @@ nonisolated enum GoalCompletionWidgetLayout {
         let rowHeight: CGFloat = if effectiveSize.isAccessibilitySize {
             type.footnote + 3 + type.caption1 + 3 + type.caption1 + 3 + 5
         } else {
-            type.footnote + 3 + type.caption1
+            type.footnote + 1 + type.caption1
         }
-        let rowSpacing: CGFloat = effectiveSize.isAccessibilitySize ? 10 : 8
+        let rowSpacing: CGFloat = effectiveSize.isAccessibilitySize ? 10 : 5
         let footerHeight = (plan.usesBottomOverflowFooter && plan.overflowCount > 0) ? (type.caption1 + 4) : 0
         return headerHeight + 11
             + CGFloat(plan.visibleCount) * rowHeight

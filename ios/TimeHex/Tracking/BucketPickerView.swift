@@ -23,7 +23,13 @@ struct BucketPickerView: View {
 
     @State private var query = ""
 
-    private let columns = [GridItem(.adaptive(minimum: 108), spacing: Theme.Metrics.rowSpacing)]
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// One column at the accessibility sizes, where half a phone cuts names off.
+    private var columns: [GridItem] {
+        let size: GridItem.Size = dynamicTypeSize.isAccessibilitySize ? .flexible() : .adaptive(minimum: 150)
+        return [GridItem(size, spacing: Theme.Metrics.rowSpacing)]
+    }
 
     private var matches: [Bucket] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -42,11 +48,19 @@ struct BucketPickerView: View {
             } else {
                 LazyVGrid(columns: columns, spacing: Theme.Metrics.rowSpacing) {
                     ForEach(matches) { bucket in
-                        BucketTile(
-                            bucket: bucket,
-                            isSelected: bucket.id == selectedId,
-                            action: { onSelect(bucket.id) }
-                        )
+                        Button {
+                            onSelect(bucket.id)
+                        } label: {
+                            BucketTile(
+                                code: bucket.code,
+                                name: bucket.name,
+                                colorHex: bucket.color,
+                                isSelected: bucket.id == selectedId
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(Text("\(bucket.name), \(bucket.code)"))
+                        .accessibilityAddTraits(bucket.id == selectedId ? .isSelected : [])
                     }
                 }
                 .padding(Theme.Metrics.contentPadding)
@@ -60,12 +74,12 @@ struct BucketPickerView: View {
                 NavigationLink("Manage buckets") {
                     BucketManagementView(store: manageStore)
                 }
-                .font(.footnote)
+                .font(Theme.Typography.footnote)
                 .padding(.bottom, Theme.Metrics.contentPadding)
             }
         }
         .searchable(text: $query, prompt: "Find a bucket")
-        .background(Theme.Colors.background)
+        .background(Theme.Colors.shell)
     }
 
     private var emptyState: some View {
@@ -81,53 +95,6 @@ struct BucketPickerView: View {
             }
         }
         .padding(.top, 40)
-    }
-}
-
-/// One tappable bucket, sized so a whole palette fits on one screen.
-private struct BucketTile: View {
-    let bucket: Bucket
-    let isSelected: Bool
-    let action: () -> Void
-
-    private var color: Color {
-        .bucket(bucket.color)
-    }
-
-    var body: some View {
-        Button(action: action) {
-            VStack(spacing: 6) {
-                HStack(spacing: 4) {
-                    Text(bucket.code)
-                        .font(Theme.Typography.code)
-                        .foregroundStyle(color)
-                        .lineLimit(1)
-
-                    if isSelected {
-                        Image(systemName: "checkmark")
-                            .font(.footnote.weight(.bold))
-                            .foregroundStyle(color)
-                    }
-                }
-
-                Text(bucket.name)
-                    .font(.caption)
-                    .foregroundStyle(Theme.Colors.secondaryLabel)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.center)
-            }
-            .frame(maxWidth: .infinity, minHeight: 76)
-            .padding(.vertical, 10)
-            .padding(.horizontal, 6)
-            .background(color.opacity(0.13), in: RoundedRectangle(cornerRadius: Theme.Metrics.cornerRadius))
-            .overlay(
-                RoundedRectangle(cornerRadius: Theme.Metrics.cornerRadius)
-                    .strokeBorder(color.opacity(isSelected ? 0.9 : 0.35), lineWidth: isSelected ? 2 : 1)
-            )
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text("\(bucket.name), \(bucket.code)"))
-        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 }
 
