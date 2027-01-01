@@ -110,6 +110,11 @@ struct ThemeTests {
             #expect(UIFont(name: weight.rawValue, size: 12) != nil)
         }
     }
+
+    @Test("Google Sans is in the app, for the Google sign-in button")
+    func googleTypeface() {
+        #expect(UIFont(name: GoogleSignInButton.fontName, size: 12) != nil)
+    }
 }
 
 @Suite("Hourly activity")

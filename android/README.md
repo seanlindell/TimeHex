@@ -223,6 +223,10 @@ bars, menus and dialogs.
 - **The score gradient** is the web's `getGradientColor` in both modes.
 - **Type** is Manrope through `MaterialTheme.typography`. From 1.5× text on, a
   row stacks instead of truncating. Check a new screen at 200% and at 320dp.
+- **The Google sign-in button** is Google's design, not the theme's: its logo,
+  Google Sans and its own light and dark colours (`GoogleSignInButton.kt`). Follow
+  [its guidelines](https://developers.google.com/identity/branding-guidelines)
+  when you change it. The font file holds only the basic Latin letters.
 - `ThemeTest` checks the palette's contrast.
 
 ## Google sign-in

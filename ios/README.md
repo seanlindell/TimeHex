@@ -382,6 +382,10 @@ sheets and swipe actions.
 - **The score gradient** is the web's `getGradientColor` in both modes.
 - **Type** is Manrope through `Theme.Typography`, which scales with Dynamic
   Type. At accessibility sizes a row stacks instead of truncating.
+- **The Google sign-in button** is Google's design, not the theme's: its logo,
+  Google Sans and its own light and dark colours (`GoogleSignInButton.swift`). Follow
+  [its guidelines](https://developers.google.com/identity/branding-guidelines)
+  when you change it. The font file holds only the basic Latin letters.
 - `TimeHexShared` also compiles into the watch app, which keeps its own look
   behind `#if os(watchOS)`.
 - `ThemeTests` checks the palette's contrast and that a palette reaches the

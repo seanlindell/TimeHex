@@ -163,17 +163,14 @@ struct SignInView: View {
     }
 
     private var googleButton: some View {
-        Button {
+        GoogleSignInButton {
             focusedField = nil
             Task {
                 await session.browserSignIn { url in
                     try await browser.authenticate(using: url, callbackURLScheme: BrowserSignIn.scheme)
                 }
             }
-        } label: {
-            Text("Continue with Google").frame(maxWidth: .infinity)
         }
-        .buttonStyle(.themed(.quiet, isLarge: true))
         .disabled(session.isSigningIn)
     }
 

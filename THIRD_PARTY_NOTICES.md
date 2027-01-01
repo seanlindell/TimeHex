@@ -158,3 +158,21 @@ DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 ```
+
+## Google Sans
+
+The Google sign-in button in the iOS app (`ios/TimeHex/Fonts/`) and the Android
+app (`android/app/src/main/res/font/`) uses Google Sans Medium, reduced to the
+basic Latin characters. Each app has a copy of its license, the SIL Open Font
+License, Version 1.1, whose text is the same as under *Manrope* above.
+
+```text
+Copyright 2025 The Google Sans Project Authors (https://github.com/googlefonts/googlesans)
+```
+
+## Google logo
+
+The "G" on the Google sign-in buttons is Google LLC's trademark. The phone apps'
+picture of it is drawn from Google's
+[sign-in assets](https://developers.google.com/identity/branding-guidelines)
+and used as its branding guidelines ask.
