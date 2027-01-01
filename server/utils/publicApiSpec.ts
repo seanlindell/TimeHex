@@ -28,8 +28,8 @@ import { openApiServerUrl } from "~~/shared/utils/appUrl";
 /**
  * Routes that are never documented, metadata or not. The `auth`, `email`,
  * `test`, `utilities` and `user` domains are session/account plumbing (see
- * CLAUDE.md); the billing webhook is called by the payment provider, not by
- * API-key clients. The health probe is operational plumbing for Docker and
+ * CLAUDE.md); the billing webhook is called by the payment provider, and the
+ * checkout and portal by the website's own pages, not by API-key clients. The health probe is operational plumbing for Docker and
  * monitors, not part of the authenticated application API; README documents it.
  */
 export const INTERNAL_ROUTE_PREFIXES = [
@@ -39,6 +39,9 @@ export const INTERNAL_ROUTE_PREFIXES = [
 	"/api/test/",
 	"/api/utilities/",
 	"/api/user/",
+	"/api/billing/checkout",
+	"/api/billing/config",
+	"/api/billing/portal",
 	"/api/billing/webhook",
 	"/api/health",
 ] as const;

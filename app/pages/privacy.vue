@@ -51,7 +51,8 @@
 				</li>
 				<li>
 					<strong>Subscription details:</strong> if you buy a paid plan, the status of your subscription, the date
-					it is paid through, and the customer and subscription identifiers Paddle assigns. Your card or other
+					it is paid through, and the customer, checkout and subscription identifiers Paddle assigns. The customer
+					and checkout identifiers are stored from the moment you open a checkout. Your card or other
 					payment details go to Paddle and never reach us.
 				</li>
 				<li>
@@ -137,7 +138,9 @@
 			</p>
 			<p>
 				Where the sign-up and password reset forms show Cloudflare Turnstile, Cloudflare may set cookies needed for
-				its bot check. None of the cookies or stored items described here are used for advertising or tracking.
+				its bot check. The checkout page loads Paddle's payment form, and Paddle may set cookies or keep items in
+				your browser that it needs to take the payment. None of the cookies or stored items described here are used
+				for advertising or tracking.
 			</p>
 			<p>
 				The iOS and Android apps keep their sign-in key on the device — in the device keychain on iOS, and encrypted
@@ -170,8 +173,10 @@
 				</li>
 				<li>
 					<strong>Paddle</strong> is our reseller and Merchant of Record. It processes payments, invoices and
-					refunds, and receives the details you give at checkout. Paddle's own privacy policy covers what it does
-					with them.
+					refunds. When you open a checkout we send it your email address and your account number, and it receives
+					the details you give there. When you delete an account that has opened a checkout, we ask Paddle
+					whether a subscription is still running. Paddle's own privacy policy covers what it does with your
+					details.
 				</li>
 				<li>
 					<strong>Resend</strong> delivers the service's emails, so it receives your email address and the content
@@ -239,7 +244,8 @@
 				account without one, a code we email you. Deleting your account permanently removes your account and every item of
 				data stored with it, at once and in one step. If Sign in with Apple is linked, we also ask Apple to end
 				TimeHex's access to it, and tell you how to do that yourself if it could not be done. If you have a subscription that will renew, cancel it first,
-				because deleting the account does not stop Paddle from charging you. If you cannot sign in, email
+				because deleting the account does not stop Paddle from charging you. We check with Paddle first, and if
+				it can't be reached the deletion has to wait until it can. If you cannot sign in, email
 				<a :href="`mailto:${legalDetails.supportEmail}`">{{ legalDetails.supportEmail }}</a> and we will confirm the
 				request through the email address on the account before deleting anything.
 			</p>

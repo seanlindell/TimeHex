@@ -4,7 +4,7 @@
 		<div class="grid grid-cols-1 items-start gap-5 @min-[56rem]/page:grid-cols-[12rem_minmax(0,1fr)] @min-[56rem]/page:gap-8">
 			<nav aria-label="Settings sections" class="grid grid-cols-2 gap-1 @min-[36rem]/page:grid-cols-4 @min-[56rem]/page:sticky @min-[56rem]/page:top-24 @min-[56rem]/page:grid-cols-1 short:static!">
 				<a
-					v-for="section in SECTIONS"
+					v-for="section in sections"
 					:key="section.id"
 					:href="'#' + section.id"
 					class="flex items-center gap-2 rounded-xl px-2 py-2.5 text-sm font-semibold hover:bg-elevated hover:text-highlighted focus-visible:outline-2 focus-visible:outline-primary"
@@ -290,6 +290,8 @@
 					</SettingsSection>
 				</div>
 
+				<BillingSettings />
+
 				<SettingsSection id="delete" title="Delete Account" description="Permanently delete your account and all of its data — entries, buckets, goals, tags, reports, and API keys. This cannot be undone." class="panel border-error/40" danger>
 					<div v-if="deleteError !== null" class="my-4" role="alert">
 						<UAlert title="Delete Account Error" icon="i-lucide-triangle-alert" :description="deleteError ?? ''" color="error" variant="subtle" />
@@ -362,6 +364,12 @@ const SECTIONS = [
 	{ id: "data", label: "Import and export", icon: "i-lucide-database" },
 	{ id: "delete", label: "Delete Account", icon: "i-lucide-trash-2" },
 ];
+
+// The subscription section (#133) appears only where billing is configured.
+const { billing } = useBillingConfig();
+const sections = computed(() => billing.value.Enabled
+	? [...SECTIONS.slice(0, -1), { id: "subscription", label: "Subscription", icon: "i-lucide-credit-card" }, SECTIONS.at(-1)!]
+	: SECTIONS);
 
 const loading = ref(true);
 const submitting = ref(false);

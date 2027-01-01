@@ -21,6 +21,7 @@ export type RateLimitAction =
   | "accountDeletionProof"
   | "passwordChange"
   | "dataImport"
+  | "billingSession"
   | "clientAuthorize"
   | "clientTokenIp"
   | "oauthRegisterIp"

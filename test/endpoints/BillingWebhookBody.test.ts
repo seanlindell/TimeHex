@@ -3,7 +3,7 @@ import { PassThrough } from "node:stream";
 import { getHeader, readRawBody } from "h3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PaddleBillingService } from "~~/app/utils/server/services/PaddleBillingService";
-import { mockUserRepository } from "../helpers/mocks";
+import { mockPaddleApiService, mockUserRepository } from "../helpers/mocks";
 
 // The billing webhook verifies Paddle's signature over the exact bytes it was
 // sent. Since the body limit (hackathon security review S3), those bytes reach
@@ -63,7 +63,7 @@ describe("billing webhook behind the body limit", () => {
 		vi.mocked(userRepository.getUserByBillingSubscriptionId).mockResolvedValue(null);
 		vi.mocked(userRepository.applySubscriptionEvent).mockResolvedValue(true);
 		applySubscriptionEvent = vi.mocked(userRepository.applySubscriptionEvent);
-		service = new PaddleBillingService({ userRepository });
+		service = new PaddleBillingService({ userRepository, paddleApiService: mockPaddleApiService() });
 	});
 
 	afterEach(() => vi.unstubAllEnvs());

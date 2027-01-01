@@ -234,6 +234,21 @@ export interface IUserRepository {
     applySubscriptionEvent(userId: number, state: SubscriptionEventState): Promise<boolean>;
 
     /**
+     * Record the provider's customer for `email` as this account's. False,
+     * and nothing stored, unless the account still holds that address,
+     * verified, has claimed no other customer, and no other account has
+     * claimed this one.
+     */
+    claimCheckoutCustomer(userId: number, customerId: string, email: string): Promise<boolean>;
+
+    /**
+     * Replace the account's checkout transaction, but only while it is still
+     * `previous`, so of two checkouts opened at once one is stored and the
+     * other learns it lost. False then, and when the account is gone.
+     */
+    replaceCheckoutTransaction(userId: number, previous: string | null, next: string): Promise<boolean>;
+
+    /**
      * Store a complimentary plan on the account, replacing any it held.
      * Touches only the `complimentary_*` columns, never the subscription
      * state. False when there is no such user.

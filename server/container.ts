@@ -44,6 +44,7 @@ import type { IEntryService } from "../app/utils/server/services/interfaces/IEnt
 import type { ITagService } from "../app/utils/server/services/interfaces/ITagService";
 import type { IRateLimitService } from "../app/utils/server/services/interfaces/IRateLimitService";
 import type { IDashboardWidgetService } from "../app/utils/server/services/interfaces/IDashboardWidgetService";
+import type { IPaddleApiService } from "../app/utils/server/services/interfaces/IPaddleApiService";
 import type { IBillingService } from "../app/utils/server/services/interfaces/IBillingService";
 import type { IDataExportService } from "../app/utils/server/services/interfaces/IDataExportService";
 import type { ITransactionManager } from "../app/utils/server/interfaces/ITransactionManager";
@@ -84,6 +85,7 @@ import { EntryService } from "../app/utils/server/services/EntryService";
 import { TagService } from "../app/utils/server/services/TagService";
 import { RateLimitService } from "../app/utils/server/services/RateLimitService";
 import { DashboardWidgetService } from "../app/utils/server/services/DashboardWidgetService";
+import { PaddleApiService } from "../app/utils/server/services/PaddleApiService";
 import { PaddleBillingService } from "../app/utils/server/services/PaddleBillingService";
 import { DataExportService } from "../app/utils/server/services/DataExportService";
 import { TransactionManager } from "../app/utils/server/TransactionManager";
@@ -164,6 +166,7 @@ export interface AppContainer {
   mcpService: IMcpService;
   // Bound to one provider here; the rest of the app only sees IBillingService.
   billingService: IBillingService;
+  paddleApiService: IPaddleApiService;
   transactionManager: ITransactionManager;
 }
 
@@ -228,6 +231,7 @@ export const registerServices: ContainerSetup<AppContainer> = ({ container, serv
     oauthService: service(OAuthService),
     mcpService: service(McpService),
     billingService: service(PaddleBillingService),
+    paddleApiService: service(PaddleApiService),
     transactionManager: service(TransactionManager),
   });
 };

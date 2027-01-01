@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { PaddleBillingService } from "~~/app/utils/server/services/PaddleBillingService";
 import type { IUserRepository } from "~~/app/utils/server/repositories/interfaces/IUserRepository";
 import type { User } from "~~/shared/types/repository/User";
-import { mockUserRepository } from "../helpers/mocks";
+import { mockPaddleApiService, mockUserRepository } from "../helpers/mocks";
 
 const SECRET = "pdl_ntfset_test_secret";
 const NOW = Date.parse("2026-09-26T12:00:00Z");
@@ -26,6 +26,8 @@ function user(overrides: Partial<User> = {}): User {
 		billing_customer_id: null,
 		billing_subscription_id: null,
 		billing_subscription_created_at: null,
+		billing_checkout_customer_id: null,
+		billing_checkout_transaction_id: null,
 		subscription_cancels_at: null,
 		subscription_resumes_at: null,
 		subscription_updated_at: null,
@@ -86,7 +88,7 @@ describe("PaddleBillingService", () => {
 		vi.setSystemTime(NOW);
 		vi.stubEnv("PADDLE_WEBHOOK_SECRET", SECRET);
 		userRepository = mockUserRepository();
-		service = new PaddleBillingService({ userRepository });
+		service = new PaddleBillingService({ userRepository, paddleApiService: mockPaddleApiService() });
 		vi.mocked(userRepository.getUserById).mockResolvedValue(user());
 		vi.mocked(userRepository.getUserByBillingSubscriptionId).mockResolvedValue(null);
 		vi.mocked(userRepository.applySubscriptionEvent).mockResolvedValue(true);

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { AccountBillingUnconfirmedError, AccountStillSubscribedError } from "~~/app/utils/server/services/interfaces/IUserService";
 
 // POST /api/user/deleteAccount (#283: SEC-1, DAT-5) and what the rest of the
 // app does with a session whose account has been deleted (DAT-13, USE2-5).
@@ -121,6 +122,25 @@ describe("POST /api/user/deleteAccount limits the proof it checks (SEC-1)", () =
 		expect(result).toMatchObject({ Success: true, ResponseObject: expect.stringContaining("account.apple.com") });
 		expect(clearUserSession).toHaveBeenCalled();
 	});
+});
+
+describe("POST /api/user/deleteAccount and the hosted plan (#133)", () => {
+	for (const { error, message, text } of [
+		{ error: new AccountStillSubscribedError(), message: "Account still subscribed", text: /Cancel it first/ },
+		{ error: new AccountBillingUnconfirmedError(), message: "Billing state unconfirmed", text: /nothing was deleted/ },
+	]) {
+		it(`explains a ${error.name} and keeps the session`, async () => {
+			const { services, event } = setup({ Password: "stored-hash" });
+			readBody.mockResolvedValue({ password: "right" });
+			verifyPassword.mockResolvedValue(true);
+			services.userService.deleteAccount.mockRejectedValue(error);
+
+			const result = await deleteAccountHandler(event);
+
+			expect(result).toMatchObject({ Success: false, Message: message, ResponseObject: expect.stringMatching(text) });
+			expect(clearUserSession).not.toHaveBeenCalled();
+		});
+	}
 });
 
 describe("POST /api/user/deleteAccount refuses a proof that is not a string (DAT-5)", () => {

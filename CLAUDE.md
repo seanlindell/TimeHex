@@ -554,7 +554,7 @@ The flow is **endpoint → service → repository → db**:
 
 **Legal pages** — `/terms`, `/privacy`, `/refund` and `/contact` (#124) are public: the `auth` layout and no middleware, so neither a guest nor a signed-in user is redirected. They share `LegalPage.vue`, and every fact about who runs the hosted service (the operator, which must match the Paddle account exactly, the support address, the hosting provider, the backup retention, the last-updated date) lives once in `app/utils/legal.ts`. Change a policy's wording there and bump `lastUpdated`. The refund guarantee stays unconditional — `test/legal/legalPages.test.ts` fails on a qualifier — and the privacy policy has to keep matching what the schema stores and what `UserService.deleteAccount` removes. Any change to what the app keeps in the browser (a cookie added, removed, or given a new purpose or lifetime; a localStorage or sessionStorage key added, removed, or holding something new) updates the privacy policy's *Cookies and local storage* section and `lastUpdated` in the same change. `test/legal/browserStorage.test.ts` fails when the source writes a cookie or storage key missing from its list, or when the policy no longer mentions what the list expects. It counts only plain writes whose name it can read, so that harmless code never fails it: an unusual write, a changed lifetime or purpose, and what a dependency stores are yours to check by hand.
 
-**Landing and pricing pages** — `/` and `/pricing` (#123) use the `public` layout (`PublicHeader`, `PublicFooter`; the legal pages reuse both). Paddle's domain review reads them, so they describe only what the app does today. Both are off unless `NUXT_PUBLIC_MARKETING_PAGES` is `"true"` (runtime config, so no rebuild; read it with `useMarketingPages()`): `/` is then a short welcome, `/pricing` a 404, and nothing may link to it or name the price, so put any new pricing text behind the same check. Paddle's review needs them on. The browser suite runs with them on, and one test in `e2e/landing.spec.ts` covers them off. The price lives once in `app/utils/pricing.ts`; the payment answers on `/pricing` restate `/terms` and `/refund`, and `test/legal/pricing.test.ts` fails when they part. There is no checkout until #133, so the page says subscriptions aren't open; #133 and the App Store release each have a sentence there to replace. Both pages link to the source code through `sourceCodeUrl` (`app/utils/sourceCode.ts`). `useSignupsOpen()` hides the signup buttons on an instance that refuses signups. The screenshots (`app/assets/screenshots`, a light and a dark file each, shown by `PublicScreenshot`) are the real web and iOS apps on a scratch database of invented data: retake them when those screens change, and never from a real account. A new public page also goes into `ANONYMOUS_PUBLIC_PAGES` (`server/utils/requestSecurity.ts`).
+**Landing and pricing pages** — `/` and `/pricing` (#123) use the `public` layout (`PublicHeader`, `PublicFooter`; the legal pages reuse both). Paddle's domain review reads them, so they describe only what the app does today. Both are off unless `NUXT_PUBLIC_MARKETING_PAGES` is `"true"` (runtime config, so no rebuild; read it with `useMarketingPages()`): `/` is then a short welcome, `/pricing` a 404, and nothing may link to it or name the price, so put any new pricing text behind the same check. Paddle's review needs them on. The browser suite runs with them on, and one test in `e2e/landing.spec.ts` covers them off. The price lives once in `app/utils/pricing.ts`; the payment answers on `/pricing` restate `/terms` and `/refund`, and `test/legal/pricing.test.ts` fails when they part. The page says subscriptions aren't open unless `GET /api/billing/config` reports a checkout (#133); the settings page's subscription section names the price only while the marketing pages are on. The App Store release has a sentence there to replace. Both pages link to the source code through `sourceCodeUrl` (`app/utils/sourceCode.ts`). `useSignupsOpen()` hides the signup buttons on an instance that refuses signups. The screenshots (`app/assets/screenshots`, a light and a dark file each, shown by `PublicScreenshot`) are the real web and iOS apps on a scratch database of invented data: retake them when those screens change, and never from a real account. A new public page also goes into `ANONYMOUS_PUBLIC_PAGES` (`server/utils/requestSecurity.ts`).
 
 When adding a feature, work bottom-up: add the repository method(s) → the service method (logic + model mapping) → register anything new in the container → call the service from a thin endpoint → type the frontend call. Use an existing slice (e.g. `TagService`/`TagRepository`, `BucketService`, `EntryService`) as a template.
 
@@ -756,6 +756,8 @@ integrations* after the table. Database timeouts accept positive integers up to
 | `APPLE_CLIENT_IDS` | Comma-separated audiences accepted for Sign in with Apple identity tokens posted by native clients (the iOS bundle ID, e.g. `net.timehex.app`). Revoking those sign-ins also needs the Apple signing key below |
 | `NUXT_OAUTH_APPLE_TEAM_ID` / `NUXT_OAUTH_APPLE_KEY_ID` / `NUXT_OAUTH_APPLE_PRIVATE_KEY` / `NUXT_OAUTH_APPLE_CLIENT_ID` / `NUXT_OAUTH_APPLE_REDIRECT_URL` | Web Sign in with Apple (nuxt-auth-utils): Services ID as client ID, `.p8` key contents, and the absolute `https://…/api/auth/appleweb` redirect URL |
 | `PADDLE_WEBHOOK_SECRET` | Paddle Billing webhook secret (`pdl_ntfset_…`). Enables `POST /api/billing/webhook`, which keeps `users.subscription_status` / `paid_through` in step with the hosted plan; unset, the endpoint answers 404 and every account reads as never subscribed |
+| `PADDLE_API_KEY` | Paddle API key (`pdl_live_apikey_…`, or `pdl_sdbx_apikey_…` for the sandbox; the prefix picks the API). Enables the customer portal and the check with Paddle before an account is deleted. Needs `PADDLE_WEBHOOK_SECRET` |
+| `PADDLE_CLIENT_TOKEN` / `PADDLE_PRICE_ID` | Paddle.js client-side token (`live_…` / `test_…`, public by design) and the hosted plan's price (`pri_…`). With both, the API key and the webhook secret set, subscriptions are open: `/pricing` and the settings page offer them |
 
 ### Optional integrations
 
@@ -809,15 +811,38 @@ them when a new optional integration is added.
   subscription, and another takes it over only when the provider created it
   later. A subscription stays with the account that tracks it (unique index).
   With the secret unset every account reads as never subscribed, whatever a
-  webhook stored earlier. `UserService.deleteAccount` refuses while
-  `isStillBilling()` is true — a billed status with no cancellation scheduled,
-  or a paused one scheduled to resume (`AccountStillSubscribedError`) —
-  because deleting the account would not stop the charges. It reads stored
-  webhook state and tracks one subscription per account, so a subscription
-  whose first event has not landed, or a second live one, is invisible to it;
-  the checkout work (#133) brings the provider's API to close that, and must
-  refuse a checkout while `isStillBilling()`. The checkout links a subscription to an account
-  through `custom_data.user_id`.
+  webhook stored earlier. The checkout links a subscription to an account through
+  `custom_data.user_id`.
+- **Checkout and portal (#133)** (`PADDLE_API_KEY`, `PADDLE_CLIENT_TOKEN`,
+  `PADDLE_PRICE_ID`, read only in `app/utils/server/paddleConfig.ts`) —
+  `GET /api/billing/config` (public, `useBillingConfig()`) tells the pages what
+  this instance offers; `CheckoutOpen` needs all four Paddle variables from one
+  environment, and no page may say subscriptions are open without it. The API
+  key alone turns on the portal and the check at deletion. `PaddleApiService`
+  holds the HTTP calls and no rules; `PaddleBillingService` has the rules.
+  - `openCheckout` makes the transaction on the server, so the browser can't
+    choose its `custom_data.user_id`. It refuses any subscription that is not
+    canceled, stored or at Paddle (wider than `isStillBilling()`, since one
+    that is set to cancel or paused can be resumed in the portal), and an
+    endless comp. An account has one payable transaction at a time
+    (`users.billing_checkout_transaction_id`); asking again returns it.
+  - Paddle keeps one customer per email address, and a portal shows that
+    customer's invoices and payment methods. So an account claims its customer
+    (`users.billing_checkout_customer_id`, unique) only with a verified
+    address, and the portal opens for that one, **never** for
+    `billing_customer_id`, which is whoever the payment was made as.
+  - `/checkout` is the only page that runs Paddle.js, and is reached and left
+    by full page loads. It is also Paddle's default payment link.
+  - `UserService.deleteAccount` asks `clearForDeletion()`, which asks Paddle
+    about the account's customers, its tracked subscription and its last
+    transaction, cancels a checkout that could still be paid, and refuses
+    while anything will charge again (`AccountStillSubscribedError`). When
+    Paddle can't confirm, nothing is deleted
+    (`AccountBillingUnconfirmedError`), and that includes an account with a
+    stored checkout while the API key is unset. An account Paddle can't know is never
+    held up, and `isClearanceCurrent()` repeats the comparison under the row
+    lock. Paddle API keys expire (90 days by default): with an expired one,
+    buyers can't delete their accounts.
 - **Complimentary plans (#135)** — an account the hosted plan never bills. A
   comp lives in its own `users.complimentary_since` / `_until` / `_reason`
   columns (a check constraint keeps them consistent), which no webhook

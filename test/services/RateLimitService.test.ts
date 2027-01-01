@@ -98,7 +98,7 @@ describe("RateLimitService", () => {
 	});
 
 	it("configures one limiter per action, all sharing the rate_limits table", () => {
-		expect(constructed).toHaveLength(25);
+		expect(constructed).toHaveLength(26);
 		for (const opts of constructed) {
 			expect(opts.tableName).toBe("rate_limits");
 			expect(opts.tableCreated).toBe(true);
@@ -107,6 +107,7 @@ describe("RateLimitService", () => {
 		const prefixes = constructed.map((o) => o.keyPrefix).sort();
 		expect(prefixes).toEqual([
 			"ap_ip",
+			"bill",
 			"ca",
 			"crp_ip",
 			"ct_ip",
@@ -375,6 +376,7 @@ describe("RateLimitService", () => {
 
 			const cleared = deleteMock.mock.calls.map(([prefix, key]) => `${prefix}:${key}`).sort();
 			expect(cleared).toEqual([
+				"bill:7",
 				"ca:7",
 				"dap:7",
 				"delete:7",
@@ -414,7 +416,7 @@ describe("RateLimitService", () => {
 
 			await expect(service.clearAccountLimits(7, "s@example.com")).resolves.toBeUndefined();
 			expect(console.error).toHaveBeenCalledTimes(1);
-			expect(deleteMock).toHaveBeenCalledTimes(12);
+			expect(deleteMock).toHaveBeenCalledTimes(13);
 		});
 	});
 

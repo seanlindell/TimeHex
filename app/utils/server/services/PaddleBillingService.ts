@@ -3,16 +3,27 @@ import {
     COMPLIMENTARY_REASON_MAX_LENGTH,
     type ComplimentaryGrantOutcome,
     type ComplimentaryRevokeOutcome,
+    type BillingSnapshot,
+    type CheckoutOutcome,
+    type DeletionClearance,
+    type PortalOutcome,
     type IBillingService,
     type WebhookOutcome,
 } from "./interfaces/IBillingService";
+import { PaddleApiError, type IPaddleApiService, type PaddleTransaction } from "./interfaces/IPaddleApiService";
 import type { IUserRepository, SubscriptionEventState } from "../repositories/interfaces/IUserRepository";
 import type { SubscriptionView } from "~~/shared/types/view/SubscriptionView";
+import type { CheckoutRefusal } from "~~/shared/types/view/CheckoutView";
+import type { BillingConfigView } from "~~/shared/types/view/BillingConfigView";
 import type { User } from "~~/shared/types/repository/User";
+import { logServerError } from "~~/shared/server/errorLog";
 import { isLiveSubscriptionStatus, isSubscriptionStatus } from "~~/shared/types/SubscriptionStatus";
+import { isPaddleApiConfigured, isPaddleCheckoutConfigured, isPaddleConfigured, paddleConfig } from "../paddleConfig";
+import { isRecord, nestedDateProblem, parsePaddleSubscription, scheduledInstant, type PaddleSubscription } from "../paddleSubscription";
 
 interface PaddleBillingServiceDependencies {
     userRepository: IUserRepository;
+    paddleApiService: IPaddleApiService;
 }
 
 /**
@@ -30,17 +41,6 @@ type PaddleEvent = {
     event_type: string;
     occurred_at: string;
     data: Record<string, unknown>;
-};
-
-/** The subscription fields this service reads out of a `subscription.*` event. */
-type PaddleSubscription = {
-    id: string;
-    status: string;
-    customer_id: string;
-    created_at: string;
-    custom_data: Record<string, unknown> | null;
-    current_billing_period: { starts_at: string; ends_at: string } | null;
-    scheduled_change: { action: string; effective_at: string; resume_at: string | null } | null;
 };
 
 /**
@@ -69,17 +69,192 @@ type PaddleSubscription = {
 export class PaddleBillingService implements IBillingService {
 
     private userRepository: IUserRepository;
+    private paddleApiService: IPaddleApiService;
 
-    constructor({ userRepository }: PaddleBillingServiceDependencies) {
+    constructor({ userRepository, paddleApiService }: PaddleBillingServiceDependencies) {
         this.userRepository = userRepository;
-    }
-
-    private webhookSecret(): string {
-        return (process.env.PADDLE_WEBHOOK_SECRET ?? "").trim();
+        this.paddleApiService = paddleApiService;
     }
 
     isConfigured(): boolean {
-        return this.webhookSecret().length > 0;
+        return isPaddleConfigured();
+    }
+
+    getConfig(): BillingConfigView {
+        const checkoutOpen = isPaddleCheckoutConfigured();
+        const { clientToken, sandbox } = paddleConfig();
+        return {
+            Enabled: this.isConfigured(),
+            CheckoutOpen: checkoutOpen,
+            PortalOpen: isPaddleApiConfigured(),
+            ClientToken: checkoutOpen ? clientToken : null,
+            Sandbox: checkoutOpen && sandbox,
+        };
+    }
+
+    async openCheckout(userId: number): Promise<CheckoutOutcome> {
+        if (!isPaddleCheckoutConfigured()) return refused("not_configured");
+
+        const user = await this.userRepository.getUserById(userId);
+        if (user === null) return refused("not_found");
+        if (hasActiveComplimentary(user, Date.now()) && user.complimentary_until === null) return refused("complimentary");
+        // Wider than `isStillBilling`: a subscription that is set to cancel,
+        // or paused, can be taken up again in the portal, and would then
+        // charge alongside the new one.
+        if (user.subscription_status !== null && user.subscription_status !== "canceled") return refused("already_subscribed");
+        if (user.billing_checkout_customer_id === null && !user.email_verified) return refused("email_unverified");
+
+        try {
+            return await this.openCheckoutWithProvider(user);
+        } catch (error) {
+            return refused(this.providerFailure(error));
+        }
+    }
+
+    private async openCheckoutWithProvider(user: User): Promise<CheckoutOutcome> {
+        // The customer first: it may have existed before this account, with a
+        // subscription of its own for the next question to find.
+        const customerId = user.billing_checkout_customer_id ?? await this.claimCustomer(user);
+        if (customerId === null) return refused("customer_taken");
+
+        const { transaction, subscriptions } = await this.askProvider({ ...user, billing_checkout_customer_id: customerId });
+        if (subscriptions.length > 0) return refused("already_subscribed");
+        if (transaction !== null && isSettling(transaction)) return refused("payment_processing");
+
+        const { priceId } = paddleConfig();
+        if (transaction !== null && isPayable(transaction)) {
+            if (transaction.CustomerId === customerId && transaction.PriceIds.length === 1 && transaction.PriceIds[0] === priceId) {
+                return { Status: "open", TransactionId: transaction.Id };
+            }
+            // Made for a price this instance no longer sells. Two payable
+            // transactions would be two chances to subscribe.
+            await this.paddleApiService.cancelTransaction(transaction.Id);
+        }
+
+        const created = await this.paddleApiService.createTransaction({ CustomerId: customerId, PriceId: priceId, UserId: user.id });
+        if (await this.userRepository.replaceCheckoutTransaction(user.id, user.billing_checkout_transaction_id, created.Id)) {
+            return { Status: "open", TransactionId: created.Id };
+        }
+
+        // Another checkout was opened at the same moment, or the account was
+        // deleted. Nobody has seen this transaction, so it goes.
+        await this.paddleApiService.cancelTransaction(created.Id);
+        const current = await this.userRepository.getUserById(user.id);
+        if (current === null) return refused("not_found");
+        return current.billing_checkout_transaction_id === null
+            ? refused("provider_unavailable")
+            : { Status: "open", TransactionId: current.billing_checkout_transaction_id };
+    }
+
+    /**
+     * The provider's customer for the account's address, stored as the
+     * account's own, or null when it cannot be. Paddle keeps one customer per
+     * address, so this may find one with a history, which the portal shows.
+     * That is why it takes a verified address, and why one that another
+     * account has claimed is refused.
+     */
+    private async claimCustomer(user: User): Promise<string | null> {
+        const customerId = await this.paddleApiService.findOrCreateCustomer(user.email);
+        return await this.userRepository.claimCheckoutCustomer(user.id, customerId, user.email) ? customerId : null;
+    }
+
+    async openPortal(userId: number): Promise<PortalOutcome> {
+        if (!isPaddleApiConfigured()) return { Status: "refused", Reason: "not_configured" };
+
+        // Only the customer the owner claimed with a verified address. The
+        // one the webhook stored is whoever the payment was made as, and a
+        // portal shows that customer's invoices and payment methods.
+        const user = await this.userRepository.getUserById(userId);
+        const customerId = user?.billing_checkout_customer_id ?? null;
+        if (customerId === null) return { Status: "refused", Reason: "no_customer" };
+
+        try {
+            return { Status: "open", Url: await this.paddleApiService.createPortalSession(customerId) };
+        } catch (error) {
+            return { Status: "refused", Reason: this.providerFailure(error) };
+        }
+    }
+
+    async clearForDeletion(userId: number): Promise<DeletionClearance> {
+        if (!this.isConfigured()) return { Status: "clear", Snapshot: null };
+
+        const user = await this.userRepository.getUserById(userId);
+        if (user === null) return { Status: "clear", Snapshot: null };
+        const clear: DeletionClearance = { Status: "clear", Snapshot: billingSnapshot(user) };
+
+        if (!isPaddleApiConfigured()) {
+            if (providerWillCharge(user)) return { Status: "still_billing" };
+            // A checkout this account opened may still be payable, and only
+            // the API can cancel it, so this waits until the key is back.
+            if (user.billing_checkout_transaction_id !== null) return { Status: "unconfirmed" };
+            return clear;
+        }
+
+        try {
+            const { transaction, subscriptions, trackedIsKnown } = await this.askProvider(user);
+            if (subscriptions.some(subscriptionWillCharge)) return { Status: "still_billing" };
+            // The provider does not know the subscription the webhooks
+            // reported (the key may be for another account): believe them.
+            if (!trackedIsKnown && providerWillCharge(user)) return { Status: "still_billing" };
+            if (transaction !== null && isSettling(transaction)) return { Status: "unconfirmed" };
+            // A checkout left open in a tab could otherwise be paid after the
+            // account is gone. If it is paid first, this fails.
+            if (transaction !== null && isPayable(transaction)) {
+                await this.paddleApiService.cancelTransaction(transaction.Id);
+            }
+            return clear;
+        } catch (error) {
+            this.providerFailure(error);
+            return { Status: "unconfirmed" };
+        }
+    }
+
+    async isClearanceCurrent(userId: number, snapshot: BillingSnapshot | null): Promise<boolean> {
+        if (snapshot === null) return true;
+        const user = await this.userRepository.getUserByIdForUpdate(userId);
+        if (user === null) return true;
+        const current = billingSnapshot(user);
+        return (Object.keys(current) as (keyof BillingSnapshot)[]).every((key) => current[key] === snapshot[key]);
+    }
+
+    /**
+     * What the provider knows about the account right now: the last checkout
+     * transaction, and every subscription that is not canceled. Looks under
+     * each customer the account has been linked to, and up by id the ones the
+     * account is known to have, in case a payment was made as someone else.
+     *
+     * The transaction is read first: one that is paid in between still shows
+     * as payable here, and then cannot be canceled.
+     */
+    private async askProvider(user: User): Promise<{
+        transaction: PaddleTransaction | null;
+        subscriptions: PaddleSubscription[];
+        trackedIsKnown: boolean;
+    }> {
+        const transaction = user.billing_checkout_transaction_id === null
+            ? null
+            : await this.paddleApiService.getTransaction(user.billing_checkout_transaction_id);
+
+        const customerIds = distinct([user.billing_checkout_customer_id, user.billing_customer_id, transaction?.CustomerId]);
+        const subscriptions = customerIds.length === 0 ? [] : await this.paddleApiService.listOpenSubscriptions(customerIds);
+
+        let trackedIsKnown = subscriptions.some((subscription) => subscription.id === user.billing_subscription_id);
+        for (const id of distinct([user.billing_subscription_id, transaction?.SubscriptionId])) {
+            if (subscriptions.some((subscription) => subscription.id === id)) continue;
+            const subscription = await this.paddleApiService.getSubscription(id);
+            if (subscription === null) continue;
+            if (id === user.billing_subscription_id) trackedIsKnown = true;
+            if (subscription.status !== "canceled") subscriptions.push(subscription);
+        }
+
+        return { transaction, subscriptions, trackedIsKnown };
+    }
+
+    /** Logs a failed provider call; anything else is a bug and goes on up. */
+    private providerFailure(error: unknown): "provider_unavailable" {
+        if (!(error instanceof PaddleApiError)) throw error;
+        logServerError(error.message, error);
+        return "provider_unavailable";
     }
 
     async getSubscription(userId: number): Promise<SubscriptionView> {
@@ -167,7 +342,7 @@ export class PaddleBillingService implements IBillingService {
     }
 
     async handleWebhook(rawBody: string, signatureHeader: string | null | undefined): Promise<WebhookOutcome> {
-        const secret = this.webhookSecret();
+        const secret = paddleConfig().webhookSecret;
         if (secret.length === 0) {
             return { Status: "rejected", Code: "not_configured", Reason: "PADDLE_WEBHOOK_SECRET is not set" };
         }
@@ -186,7 +361,7 @@ export class PaddleBillingService implements IBillingService {
             return { Status: "ignored", Reason: `Event type ${event.event_type} is not tracked` };
         }
 
-        const subscription = this.parseSubscription(event.data);
+        const subscription = parsePaddleSubscription(event.data);
         if (subscription === null) {
             return { Status: "rejected", Code: "malformed", Reason: "The event carries no subscription" };
         }
@@ -224,8 +399,8 @@ export class PaddleBillingService implements IBillingService {
             billing_customer_id: subscription.customer_id,
             billing_subscription_id: subscription.id,
             billing_subscription_created_at: createdAt,
-            subscription_cancels_at: this.scheduledInstant(subscription, "cancel"),
-            subscription_resumes_at: this.scheduledInstant(subscription, "resume"),
+            subscription_cancels_at: scheduledInstant(subscription, "cancel"),
+            subscription_resumes_at: scheduledInstant(subscription, "resume"),
             subscription_updated_at: occurredAt,
         };
 
@@ -293,41 +468,6 @@ export class PaddleBillingService implements IBillingService {
         return { event_id, event_type, occurred_at, data };
     }
 
-    private parseSubscription(data: Record<string, unknown>): PaddleSubscription | null {
-        if (
-            typeof data.id !== "string"
-            || typeof data.status !== "string"
-            || typeof data.customer_id !== "string"
-            || typeof data.created_at !== "string"
-        ) return null;
-
-        const period = isRecord(data.current_billing_period)
-            && typeof data.current_billing_period.starts_at === "string"
-            && typeof data.current_billing_period.ends_at === "string"
-            ? { starts_at: data.current_billing_period.starts_at, ends_at: data.current_billing_period.ends_at }
-            : null;
-
-        const change = isRecord(data.scheduled_change)
-            && typeof data.scheduled_change.action === "string"
-            && typeof data.scheduled_change.effective_at === "string"
-            ? {
-                action: data.scheduled_change.action,
-                effective_at: data.scheduled_change.effective_at,
-                resume_at: typeof data.scheduled_change.resume_at === "string" ? data.scheduled_change.resume_at : null,
-            }
-            : null;
-
-        return {
-            id: data.id,
-            status: data.status,
-            customer_id: data.customer_id,
-            created_at: data.created_at,
-            custom_data: isRecord(data.custom_data) ? data.custom_data : null,
-            current_billing_period: period,
-            scheduled_change: change,
-        };
-    }
-
     /**
      * A subscription an account already tracks stays with that account,
      * whatever a later event's `custom_data` says. Otherwise the
@@ -349,26 +489,6 @@ export class PaddleBillingService implements IBillingService {
         return user?.id ?? null;
     }
 
-    /**
-     * The instant a scheduled change of the given kind takes effect, or null
-     * when none is scheduled. A cancellation is the default when a customer
-     * cancels (it takes effect at the end of the period). A resume is either
-     * scheduled on a paused subscription, or attached to a scheduled pause as
-     * the date it lifts again; both mean the provider will charge again.
-     */
-    private scheduledInstant(subscription: PaddleSubscription, kind: "cancel" | "resume"): number | null {
-        const change = subscription.scheduled_change;
-        if (change === null) return null;
-
-        let instant: string | null = null;
-        if (change.action === kind) instant = change.effective_at;
-        else if (kind === "resume" && change.action === "pause") instant = change.resume_at;
-        if (instant === null) return null;
-
-        const parsed = Date.parse(instant);
-        return Number.isNaN(parsed) ? null : parsed;
-    }
-
     private periodEnd(subscription: PaddleSubscription): number | null {
         const endsAt = subscription.current_billing_period?.ends_at;
         if (endsAt === undefined) return null;
@@ -379,35 +499,6 @@ export class PaddleBillingService implements IBillingService {
 
 /** The largest id `users.id`, a PostgreSQL `integer`, can hold. */
 const MAX_USER_ID = 2_147_483_647;
-
-/** Whether the value is a string `Date.parse` reads as an instant. */
-function isInstant(value: unknown): value is string {
-    return typeof value === "string" && !Number.isNaN(Date.parse(value));
-}
-
-/**
- * Why the subscription's billing period or scheduled change cannot be read,
- * or null when each is either absent (null) or well formed. Paddle sends both
- * as null when there is none, never as a partial object.
- */
-function nestedDateProblem(data: Record<string, unknown>): string | null {
-    const period = data.current_billing_period;
-    if (period != null && (!isRecord(period) || !isInstant(period.starts_at) || !isInstant(period.ends_at))) {
-        return "current_billing_period does not hold a start and end date";
-    }
-
-    const change = data.scheduled_change;
-    if (change != null) {
-        if (!isRecord(change) || typeof change.action !== "string" || !isInstant(change.effective_at)) {
-            return "scheduled_change.effective_at is not a date";
-        }
-        if (change.resume_at != null && !isInstant(change.resume_at)) {
-            return "scheduled_change.resume_at is not a date";
-        }
-    }
-
-    return null;
-}
 
 /** Whether a complimentary plan covers the account at `now`. */
 function hasActiveComplimentary(user: User, now: number): boolean {
@@ -424,6 +515,44 @@ function hasActiveComplimentary(user: User, now: number): boolean {
 function hasPaidAccess(user: User, now: number): boolean {
     if (user.subscription_status !== null && isLiveSubscriptionStatus(user.subscription_status)) return true;
     return user.paid_through !== null && user.paid_through > now;
+}
+
+function refused(reason: CheckoutRefusal): CheckoutOutcome {
+    return { Status: "refused", Reason: reason };
+}
+
+function distinct(ids: (string | null | undefined)[]): string[] {
+    return [...new Set(ids.filter((id) => id != null))];
+}
+
+/** A transaction whose checkout can still take a payment. */
+function isPayable(transaction: PaddleTransaction): boolean {
+    return transaction.Status === "draft" || transaction.Status === "ready";
+}
+
+/**
+ * A transaction that was paid, or billed, and has no subscription yet. Paddle
+ * passes through this in about a second on the way to `completed`.
+ */
+function isSettling(transaction: PaddleTransaction): boolean {
+    return transaction.SubscriptionId === null && ["billed", "paid", "past_due"].includes(transaction.Status);
+}
+
+/** `providerWillCharge`, for a subscription as the API describes it. A status the app does not know counts as charging. */
+function subscriptionWillCharge(subscription: PaddleSubscription): boolean {
+    if (subscription.status === "canceled") return false;
+    if (subscription.status === "paused") return scheduledInstant(subscription, "resume") !== null;
+    return scheduledInstant(subscription, "cancel") === null;
+}
+
+function billingSnapshot(user: User): BillingSnapshot {
+    return {
+        CustomerId: user.billing_customer_id,
+        SubscriptionId: user.billing_subscription_id,
+        CheckoutCustomerId: user.billing_checkout_customer_id,
+        CheckoutTransactionId: user.billing_checkout_transaction_id,
+        UpdatedAt: user.subscription_updated_at,
+    };
 }
 
 /**
@@ -452,8 +581,4 @@ function parseMicroseconds(instant: string): number | null {
     const beyondMilliseconds = Number(fraction.slice(3, 6).padEnd(3, "0"));
 
     return milliseconds * 1000 + beyondMilliseconds;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
 }

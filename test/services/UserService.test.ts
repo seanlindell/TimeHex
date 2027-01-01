@@ -31,6 +31,7 @@ import type { IUserRepository } from "~~/app/utils/server/repositories/interface
 import { UserIdentityConflictError } from "~~/app/utils/server/repositories/interfaces/IUserRepository";
 import {
 	SignupsClosedError,
+	AccountBillingUnconfirmedError,
 	AccountStillSubscribedError,
 	InvalidAccountDeletionTokenError,
 } from "~~/app/utils/server/services/interfaces/IUserService";
@@ -618,17 +619,36 @@ describe("UserService", () => {
 		});
 
 		it("refuses while the billing provider will charge the account again", async () => {
-			vi.mocked(billingService.isStillBilling).mockResolvedValue(true);
+			vi.mocked(billingService.clearForDeletion).mockResolvedValue({ Status: "still_billing" });
 
 			await expect(service.deleteAccount(7)).rejects.toBeInstanceOf(AccountStillSubscribedError);
 
-			expect(billingService.isStillBilling).toHaveBeenCalledWith(7);
+			expect(billingService.clearForDeletion).toHaveBeenCalledWith(7);
 			expect(transactionManager.run).not.toHaveBeenCalled();
 			expect(userRepository.deleteUserById).not.toHaveBeenCalled();
 		});
 
+		it("deletes nothing when the provider cannot confirm that it will not charge", async () => {
+			vi.mocked(billingService.clearForDeletion).mockResolvedValue({ Status: "unconfirmed" });
+
+			await expect(service.deleteAccount(7)).rejects.toBeInstanceOf(AccountBillingUnconfirmedError);
+
+			expect(transactionManager.run).not.toHaveBeenCalled();
+		});
+
+		it("rolls back when a checkout or a webhook changed the billing state after the check", async () => {
+			const snapshot = { CustomerId: null, SubscriptionId: null, CheckoutCustomerId: null, CheckoutTransactionId: null, UpdatedAt: null };
+			vi.mocked(billingService.clearForDeletion).mockResolvedValue({ Status: "clear", Snapshot: snapshot });
+			vi.mocked(billingService.isClearanceCurrent).mockResolvedValue(false);
+
+			await expect(service.deleteAccount(7)).rejects.toBeInstanceOf(AccountBillingUnconfirmedError);
+
+			expect(billingService.isClearanceCurrent).toHaveBeenCalledWith(7, snapshot);
+			expect(userRepository.deleteUserById).not.toHaveBeenCalled();
+		});
+
 		it("deletes an account the provider will not charge again, however far it is paid through", async () => {
-			vi.mocked(billingService.isStillBilling).mockResolvedValue(false);
+			vi.mocked(billingService.clearForDeletion).mockResolvedValue({ Status: "clear", Snapshot: null });
 
 			expect(await service.deleteAccount(7)).toEqual({ AppleAccessRemains: false });
 			expect(userRepository.deleteUserById).toHaveBeenCalledWith(7);

@@ -28,7 +28,13 @@
 							<p class="text-sm text-muted mt-1.5">
 								US dollars, billed once a {{ hostedPlan.period }}. About {{ hostedPlan.perMonth }} a month.
 							</p>
-							<p class="text-sm leading-relaxed mt-3">
+							<p v-if="billing.CheckoutOpen && loggedIn" class="text-sm leading-relaxed mt-3">
+								Subscribe from your account settings. Payment is handled by Paddle.
+							</p>
+							<p v-else-if="billing.CheckoutOpen" class="text-sm leading-relaxed mt-3">
+								Create an account, then subscribe from its settings. Creating an account doesn't ask for a card.
+							</p>
+							<p v-else class="text-sm leading-relaxed mt-3">
 								<strong class="text-highlighted">Subscriptions aren't open yet.</strong> You can't buy the plan today, and creating an account
 								doesn't ask for a card.
 							</p>
@@ -48,7 +54,11 @@
 							<p class="text-sm font-semibold text-highlighted">30-day money-back guarantee on every payment.</p>
 						</div>
 
-						<PublicSignupCta class="border-t border-default pt-5" />
+						<PublicSignupCta class="border-t border-default pt-5">
+							<UButton v-if="billing.CheckoutOpen && loggedIn" to="/settings#subscription" size="xl" color="neutral" variant="outline">
+								Go to subscription settings
+							</UButton>
+						</PublicSignupCta>
 					</div>
 				</section>
 
@@ -111,13 +121,16 @@
 <script setup lang="ts">
 // Public, and open to a signed-in user too, so there is no guest middleware.
 // Paddle's domain review reads this page (#123): the payment answers restate
-// /terms and /refund and have to change with them. There is no checkout to link
-// to until #133, which replaces the "aren't open yet" note. A 404 while the
-// marketing pages are off.
+// /terms and /refund and have to change with them. Whether subscriptions are
+// open depends on the instance (#133): only one with Paddle's checkout
+// configured says so. A 404 while the marketing pages are off.
 definePageMeta({
 	layout: "public",
 	validate: () => useMarketingPages(),
 });
+
+const { billing } = useBillingConfig();
+const { loggedIn } = useUserSession();
 
 useSeoMeta({
 	title: "Pricing",
