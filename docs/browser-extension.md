@@ -111,6 +111,12 @@ page lists the last 30 things triggers did, and why one did nothing (its
 conditions were not met, could not be checked, or an action failed). It is
 kept in the browser only.
 
+The background keeps the open tabs' addresses only while a trigger is on.
+Chrome's [Limited Use rules](https://developer.chrome.com/docs/webstore/program-policies/limited-use)
+allow no more than a feature needs, and `/privacy` states that the extension
+follows them, so check both before the extension reads, keeps or sends anything
+new.
+
 ## Safari
 
 Safari tells an extension a tab's address only on sites the person has allowed

@@ -45,6 +45,11 @@
 						<button type="button" class="btn-primary" @click="create"><Plus class="size-4" aria-hidden="true" />New trigger</button>
 					</div>
 					<p class="muted -mt-4 text-sm">{{ TEMPLATES.find((template) => template.id === templateId)?.description }}</p>
+					<!-- Chrome's Limited Use rules want this said in the extension itself, not only in the privacy policy. -->
+					<p class="text-sm">
+						While a trigger is on, TimeHex reads the address of every page you open to check it against your triggers. It does
+						this in your browser and never sends those addresses to your TimeHex server.
+					</p>
 
 					<div v-if="message" role="alert" class="alert-error">{{ message }}</div>
 					<div v-if="notice" role="status" class="alert-info">{{ notice }}</div>
@@ -117,10 +122,6 @@
 						<option value="local">In this browser only</option>
 					</select>
 				</div>
-				<p class="muted text-sm">
-					Pages you visit are matched in this browser and never sent to TimeHex. A trigger's actions reach your server only
-					when they change your timer.
-				</p>
 			</section>
 		</main>
 	</div>

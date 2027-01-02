@@ -13,6 +13,8 @@ import { nuxtHasHydrated } from "./support/nav";
  *   proves the CORS answer and the CSRF exemption for extension origins.
  * - A trigger fires on a real navigation and both changes the timer on the
  *   server and redirects the tab.
+ * - The open tabs' addresses are kept only while a trigger is on, as /privacy
+ *   says and the Chrome Web Store asks.
  * - The popup shows the timer the trigger started and stops it.
  *
  * Needs `pnpm --dir extension build:chrome` first; CI builds it. Locally the
@@ -31,6 +33,14 @@ async function launchWithExtension(): Promise<{ context: BrowserContext; extensi
 	});
 	const worker = context.serviceWorkers()[0] ?? await context.waitForEvent("serviceworker");
 	return { context, extensionId: new URL(worker.url()).host, worker };
+}
+
+/** Whether the background keeps the open tabs' addresses. */
+async function watchesTabs(worker: Worker): Promise<boolean> {
+	return await worker.evaluate(async () => {
+		const { chrome } = globalThis as unknown as { chrome: { storage: { session: { get(key: string): Promise<object> } } } };
+		return "tracker" in await chrome.storage.session.get("tracker");
+	});
 }
 
 async function waitForHydration(page: Page): Promise<void> {
@@ -82,6 +92,10 @@ test.describe("the browser extension", () => {
 				await expect(options.getByText("Signed in to")).toBeVisible();
 				await options.getByRole("link", { name: "Triggers", exact: true }).click();
 				await expect(options.getByLabel("Imported triggers go")).toHaveValue("synced");
+
+				// Tabs have opened, moved and closed by now, with no trigger to match them against.
+				await expect(options.getByText(/reads the address of every page you open/)).toBeVisible();
+				expect(await watchesTabs(worker)).toBe(false);
 			});
 
 			await test.step("a trigger's times are typed and listed on the account's clock (#356)", async () => {
@@ -105,6 +119,12 @@ test.describe("the browser extension", () => {
 				await options.reload();
 				await expect(options.getByText(/between 09:00 and 11:30/)).toBeVisible();
 				await api.setClockFormat("automatic");
+
+				// The saved trigger is on, so the tabs are watched until it is off.
+				await expect.poll(() => watchesTabs(worker)).toBe(true);
+				const on = options.getByRole("checkbox", { name: / on$/ });
+				await on.uncheck();
+				await expect.poll(() => watchesTabs(worker)).toBe(false);
 				await options.close();
 			});
 

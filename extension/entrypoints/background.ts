@@ -14,7 +14,17 @@ import {
 	type TrackerState,
 } from "../lib/engine/tracker";
 import { loadRunnableTriggers, runTriggers } from "../lib/runner";
-import { cacheItem, connectOutcomeItem, getSettings, recordActivity, settingsItem, syncedTriggersItem } from "../lib/storage";
+import {
+	accountItem,
+	cacheItem,
+	connectOutcomeItem,
+	getSettings,
+	localTriggersItem,
+	pausedHereItem,
+	recordActivity,
+	settingsItem,
+	syncedTriggersItem,
+} from "../lib/storage";
 import { describeErrorInDetail } from "../lib/api";
 import { syncTriggers } from "../lib/triggers";
 
@@ -27,6 +37,10 @@ const TRACKER_KEY = "tracker";
  * a background stopped between events (Manifest V3 does that constantly)
  * picks up where it left off. Without it (older Safari) it lives in memory
  * and is rebuilt from the open tabs on each start.
+ *
+ * It exists only while a trigger is on. With none to match, no tab's address
+ * is kept: the Chrome Web Store allows collecting browsing activity only as
+ * far as a feature needs it, and /privacy says the same.
  */
 const sessionArea = (browser.storage as unknown as { session?: Browser.storage.StorageArea }).session;
 let memoryState: TrackerState | null = null;
@@ -44,6 +58,11 @@ async function readTracker(): Promise<TrackerState> {
 async function writeTracker(state: TrackerState): Promise<void> {
 	if (sessionArea != null) await sessionArea.set({ [TRACKER_KEY]: state });
 	else memoryState = state;
+}
+
+async function forgetTracker(): Promise<void> {
+	if (sessionArea != null) await sessionArea.remove(TRACKER_KEY);
+	else memoryState = null;
 }
 
 async function seedFromBrowser(): Promise<TrackerState> {
@@ -69,11 +88,15 @@ let queue: Promise<void> = Promise.resolve();
 function enqueue(observation: () => Promise<Observation | Observation[] | null>): void {
 	queue = queue.then(async () => {
 		try {
+			const triggers = await loadRunnableTriggers();
+			if (triggers.length === 0) {
+				await forgetTracker();
+				return;
+			}
 			const next = await observation();
 			if (next == null) return;
 			const observations = Array.isArray(next) ? next : [next];
 			if (observations.length === 0) return;
-			const triggers = await loadRunnableTriggers();
 			const tracked = triggers.map((trigger) => ({ id: trigger.id, match: trigger.definition.match }));
 			let state = await readTracker();
 			const heldBefore = state.heldClose ?? null;
@@ -96,6 +119,17 @@ function enqueue(observation: () => Promise<Observation | Observation[] | null>)
 			console.error("TimeHex: handling a tab change failed", error);
 			await recordActivity([{ at: Date.now(), trigger: null, host: null, outcome: "failed", detail: describeErrorInDetail(error) }]).catch(() => undefined);
 		}
+	});
+}
+
+/**
+ * Starts watching the open tabs when the first trigger is turned on, so that
+ * the next page it matches counts as opened, and stops after the last one.
+ */
+function onTriggersChanged(): void {
+	enqueue(async () => {
+		await writeTracker(await readTracker());
+		return null;
 	});
 }
 
@@ -167,6 +201,12 @@ export default defineBackground(() => {
 		if (alarm.name === REFRESH_ALARM) void refreshAll();
 		if (alarm.name === SYNC_ALARM) void syncTriggers();
 	});
+
+	// Everything that decides which triggers this browser runs.
+	localTriggersItem.watch(onTriggersChanged);
+	syncedTriggersItem.watch(onTriggersChanged);
+	pausedHereItem.watch(onTriggersChanged);
+	accountItem.watch(onTriggersChanged);
 
 	cacheItem.watch(async (cache) => updateBadge(cache, await getSettings()));
 	settingsItem.watch(async () => updateBadge(await cacheItem.getValue(), await getSettings()));

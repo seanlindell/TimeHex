@@ -153,10 +153,14 @@
 				short-lived copy of your running timer, buckets, tags, clock setting and today's goals so triggers can decide
 				quickly. It also keeps when each trigger last ran, the sites you chose to continue to from its pause page (for the minutes
 				you chose), a list of the last 30 things your triggers did with the site each happened on, and, while you
-				sign in, the one-time values that tie the sign-in to it. Until you close the browser, it keeps the address
-				of each open tab, so it can tell when you open, leave or close a page a trigger watches. None of this is sent
-				to us: the extension reads the address of the pages you open only to compare it with your triggers, inside
-				your browser.
+				sign in, the one-time values that tie the sign-in to it. While a trigger is on, and until you close the
+				browser, it keeps the address of each open tab, so it can tell when you open, leave or close a page a trigger
+				watches. None of this is sent to us: the extension reads the address of the pages you open only to compare it
+				with your triggers and to finish signing you in, inside your browser.
+			</p>
+			<p>
+				The TimeHex browser extension's use of the information it handles complies with the Chrome Web Store User Data
+				Policy, including the Limited Use requirements.
 			</p>
 		</section>
 
