@@ -27,6 +27,27 @@ export default defineConfig({
 		plugins: [tailwindcss()],
 		server: { fs: { allow: [".."] } },
 	}),
+	// Mozilla rebuilds the extension from the sources zip (README.md), and it
+	// imports from `shared/`, so the zip is made from the repository root. List
+	// every path outside `extension/` the extension uses; `pnpm check:sources`
+	// fails when one is missing.
+	zip: {
+		sourcesRoot: "..",
+		includeSources: [
+			".node-version",
+			"LICENSE",
+			"NOTICE",
+			"extension/**",
+			"shared/triggers/**",
+			"shared/utils/clockFormat.ts",
+		],
+		excludeSources: [
+			"extension/test/**",
+			"extension/scripts/**",
+			"extension/vitest.config.ts",
+			"extension/stats.html",
+		],
+	},
 	manifest: ({ browser }) => ({
 		name: "TimeHex",
 		description: "Your running timer and today's goals, plus triggers that start timers or redirect tabs as you browse.",

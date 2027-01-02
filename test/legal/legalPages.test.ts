@@ -61,6 +61,12 @@ describe("the legal pages", () => {
 		}
 	});
 
+	it("states that the browser extension follows Chrome's Limited Use rules", () => {
+		// The Chrome Web Store requires this statement on the extension's website.
+		const privacy = pageTemplate("/privacy").replace(/\s+/g, " ");
+		expect(privacy).toContain("complies with the Chrome Web Store User Data Policy, including the Limited Use requirements");
+	});
+
 	it("covers both mobile apps and keeps the Play Console account deletion anchor", () => {
 		const privacy = pageTemplate("/privacy");
 		expect(privacy).toContain('id="privacy-delete"');

@@ -111,6 +111,12 @@ page lists the last 30 things triggers did, and why one did nothing (its
 conditions were not met, could not be checked, or an action failed). It is
 kept in the browser only.
 
+The background keeps the open tabs' addresses only while a trigger is on.
+Chrome's [Limited Use rules](https://developer.chrome.com/docs/webstore/program-policies/limited-use)
+allow no more than a feature needs, and `/privacy` states that the extension
+follows them, so check both before the extension reads, keeps or sends anything
+new.
+
 ## Safari
 
 Safari tells an extension a tab's address only on sites the person has allowed
@@ -169,6 +175,14 @@ the browser suite runs. It signs in through `/connect`, fires a trigger that
 starts a timer and redirects, and stops the timer from the popup. Build it
 first with `pnpm --dir extension build:chrome`. Locally the spec skips itself
 when there is no build; CI builds it before the browser suite.
+
+**Store packages.** `pnpm --dir extension zip` writes the Chrome and Firefox
+packages to `extension/.output/`, and a *sources* zip that goes to Mozilla with
+the Firefox one. Reviewers there rebuild the extension from it, following
+`extension/README.md`, and the result has to be identical.
+`pnpm --dir extension check:sources` does the same, and CI runs it. When it
+fails after the extension starts to import another file from outside
+`extension/`, add that file to `zip.includeSources` in `wxt.config.ts`.
 
 **Safari.** Build the Safari version before building the iOS or Mac app:
 

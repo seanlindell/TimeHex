@@ -100,6 +100,11 @@ jobs:
       - name: Build
         run: pnpm build
 
+      # Mozilla's reviewers rebuild the Firefox extension from the sources zip
+      # and compare the result, so this does the same.
+      - name: Check the Firefox source package
+        run: pnpm check:sources
+
   integration:
     name: Integration tests (PostgreSQL)
     if: vars.RUN_GITHUB_CI != 'false' || github.event_name == 'workflow_dispatch'
