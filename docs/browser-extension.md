@@ -170,6 +170,14 @@ starts a timer and redirects, and stops the timer from the popup. Build it
 first with `pnpm --dir extension build:chrome`. Locally the spec skips itself
 when there is no build; CI builds it before the browser suite.
 
+**Store packages.** `pnpm --dir extension zip` writes the Chrome and Firefox
+packages to `extension/.output/`, and a *sources* zip that goes to Mozilla with
+the Firefox one. Reviewers there rebuild the extension from it, following
+`extension/README.md`, and the result has to be identical.
+`pnpm --dir extension check:sources` does the same, and CI runs it. When it
+fails after the extension starts to import another file from outside
+`extension/`, add that file to `zip.includeSources` in `wxt.config.ts`.
+
 **Safari.** Build the Safari version before building the iOS or Mac app:
 
 ```bash

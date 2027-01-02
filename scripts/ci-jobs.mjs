@@ -49,6 +49,7 @@ export const JOBS = [
 			{ name: "Typecheck", run: "pnpm typecheck", cwd: "extension" },
 			{ name: "Test", run: "pnpm test", cwd: "extension" },
 			{ name: "Build", run: "pnpm build", cwd: "extension" },
+			{ name: "Check the Firefox source package", run: "pnpm check:sources", cwd: "extension" },
 		],
 	},
 	{

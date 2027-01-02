@@ -1,4 +1,12 @@
-@import "tailwindcss";
+/*
+ * Only the code that has markup. Left to itself Tailwind reads every file in
+ * the folder for class names, so a word in a test would change the stylesheet,
+ * and Mozilla's rebuild from the sources zip (README.md) would not match.
+ */
+@import "tailwindcss" source(none);
+@source "../components";
+@source "../entrypoints";
+@source "../lib";
 
 /*
  * The app's palette (`app/app.config.ts`): emerald for the brand, with the

@@ -37,8 +37,9 @@ pnpm --dir extension build      # Chrome, Firefox and Safari builds, into extens
 ```
 
 When a change touches `extension/` or `shared/triggers/`, run the extension's
-`typecheck` and `test` as well; CI runs them, and all three builds, in its
-*Browser extension* job. The root `pnpm lint` already covers `extension/`. See
+`typecheck` and `test` as well; CI runs them, all three builds, and
+`check:sources` (Mozilla's rebuild of the Firefox package from its sources zip)
+in its *Browser extension* job. The root `pnpm lint` already covers `extension/`. See
 *Browser extension* under Architecture.
 
 `docker compose up -d --build` is the self-host path: `Dockerfile` builds the
